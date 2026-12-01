@@ -124,16 +124,18 @@ def make_leakage_svg(audit: dict, hill: dict, bench: dict):
     dstrs = ["−32.7%", "−30.7%", "+0.444"]
 
     x = np.arange(len(mlbls))
-    w = 0.33
-    b1 = ax2.bar(x - w / 2, drc_vals, w, color=SLATE_LIGHT, edgecolor="#334155", linewidth=0.65,
+    w = 0.27
+    gap = 0.045
+    b1 = ax2.bar(x - (w / 2 + gap / 2), drc_vals, w, color=SLATE_LIGHT, edgecolor="#334155", linewidth=0.65,
                  label="DRC-Only Train (Selection-Biased)")
-    b2 = ax2.bar(x + w / 2, cal_vals, w, color=TEAL, edgecolor="#042F2E", linewidth=0.75,
+    b2 = ax2.bar(x + (w / 2 + gap / 2), cal_vals, w, color=TEAL, edgecolor="#042F2E", linewidth=0.75,
                  label="Hill-Calibrated PhysNet (Train-Only 49.5 µM)")
     for r, v in zip(b1, drc_vals):
-        ax2.text(r.get_x() + r.get_width() / 2, v + 0.02, f"{v:.4f}", ha="center", va="bottom", fontsize=7.8, color="#334155")
-    for r, v, ds in zip(b2, cal_vals, dstrs):
-        ax2.text(r.get_x() + r.get_width() / 2, v + 0.02, f"{v:.4f}\n({ds})", ha="center", va="bottom",
-                 fontsize=7.8, fontweight="bold", color=TEAL)
+        ax2.text(r.get_x() + r.get_width() / 2, v + 0.02, f"{v:.4f}", ha="center", va="bottom", fontsize=7.4, color="#334155")
+    for idx, (r, v, ds) in enumerate(zip(b2, cal_vals, dstrs)):
+        x_shift = 0.035 if idx < 2 else 0.0
+        ax2.text(r.get_x() + r.get_width() / 2 + x_shift, v + 0.02, f"{v:.4f}\n({ds})", ha="center", va="bottom",
+                 fontsize=7.3, fontweight="bold", color=TEAL)
 
     ax2.set_xticks(x)
     ax2.set_xticklabels(mlbls, fontsize=8.4)
