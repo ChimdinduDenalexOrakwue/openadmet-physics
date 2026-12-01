@@ -1,5 +1,6 @@
 # OpenADMET-PhysNet
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24733474.svg)](https://doi.org/10.5281/zenodo.24733474)
 [![CI](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/actions/workflows/ci.yml/badge.svg)](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/actions/workflows/ci.yml)
 [![Python 3.11–3.12](https://img.shields.io/badge/python-3.11%20%7C%203.12-1B365D)](#try-it-yourself-quickstart)
 [![Zero Leakage](https://img.shields.io/badge/leakage-0%2F0%2F0%20InChIKey--14%20(17%2F17)-007A5E)](#real-world-impact--key-results)
@@ -135,10 +136,33 @@ uv run python -m src.predict_cli featurize --smiles \
 
 - **Verified audit & benchmark artifacts:** [`data/curated/dataset_audit.json`](data/curated/dataset_audit.json), [`data/curated/openadmet_cyp_hill_calibration.json`](data/curated/openadmet_cyp_hill_calibration.json), [`results/benchmark_summary.json`](results/benchmark_summary.json), [`results/mechanistic_physics_audit.json`](results/mechanistic_physics_audit.json), [`results/preds/`](results/preds/), and [`docs/figures/generate_hero_svgs.py`](docs/figures/generate_hero_svgs.py).
 - **Full end-to-end reproduction:** Install optional extras (`uv pip install -e ".[gbdt,docking,gpu]"`), place `xtb` v6.8.0 and `vina` v1.2.7 in `bin/`, and run the pipeline scripts in [`src/`](src/) (`curate_datasets` → `make_scaffold_folds` → `calibrate_openadmet_cyp_train` → `physics_features` → `compute_xtb_qm` → `compute_vina_docking` → `gpu_foundation_dmpnn` → `train_local_gbdt_and_stack` → `structural_physics_analysis` → `verify_openadmet.py`).
+- **Preprint (Zenodo):** [DOI: 10.5281/zenodo.24733474](https://doi.org/10.5281/zenodo.24733474) ([Zenodo Record 24733474](https://zenodo.org/records/24733474)).
 
 ### Sister Projects
 - **[ThermoIDP](https://github.com/ChimdinduDenalexOrakwue/thermoidp)** ([thermoidp.com](https://thermoidp.com) · [DOI: 10.5281/zenodo.24708775](https://doi.org/10.5281/zenodo.24708775)) — First-principles disordered-protein clumping & disorder-gated pLM fusion.
 - **[ThermoAb](https://github.com/ChimdinduDenalexOrakwue/thermoab)** ([thermoab.dev](https://thermoab.dev) · [DOI: 10.5281/zenodo.24727881](https://doi.org/10.5281/zenodo.24727881)) — Signed 3D axial electrostatics & physics-gated antibody developability.
-- **[ThermoRNA](https://github.com/ChimdinduDenalexOrakwue/thermorna)** ([thermorna.com](https://thermorna.com)) — Pure-Rust multi-temperature Turner-2004 RNA partition function & lossless mRNA shelf-life design.
+- **[ThermoRNA](https://github.com/ChimdinduDenalexOrakwue/thermorna)** ([thermorna.com](https://thermorna.com) · [DOI: 10.5281/zenodo.24733470](https://doi.org/10.5281/zenodo.24733470)) — Pure-Rust multi-temperature Turner-2004 RNA partition function & lossless mRNA shelf-life design.
+
+---
+
+## Citation & License
+
+If you use OpenADMET-PhysNet, its zero-leakage `InChIKey-14` benchmark curation, Hill-calibrated CYP modeling, or multi-scale physics + quantum + docking pipeline, please cite the Zenodo preprint:
+
+> Chimdindu Denalex Orakwue (2026). *OpenADMET-PhysNet: Zero-Leakage InChIKey-14 Forensics, Hill-Calibrated Metabolism, and Multi-Scale Physics Fusion for Drug Safety and ADMET Prediction*. Zenodo. https://doi.org/10.5281/zenodo.24733474
+
+```bibtex
+@misc{orakwue_2026_24733474,
+  author       = {Orakwue, Chimdindu Denalex},
+  title        = {OpenADMET-PhysNet: Zero-Leakage InChIKey-14 Forensics,
+                  Hill-Calibrated Metabolism, and Multi-Scale Physics
+                  Fusion for Drug Safety and ADMET Prediction},
+  month        = dec,
+  year         = 2026,
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.24733474},
+  url          = {https://doi.org/10.5281/zenodo.24733474}
+}
+```
 
 **Author:** Chimdindu Denalex Orakwue ([ORCID: 0009-0003-9851-042X](https://orcid.org/0009-0003-9851-042X)) · **License:** [MIT License](LICENSE)
