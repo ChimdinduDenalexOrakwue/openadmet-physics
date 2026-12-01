@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Python ${{ matrix.python-version }} (pytest + zero-leakage & live 29-endpoint verification)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install core package & test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Run pytest unit & chemical-mechanism invariant suite
+        env:
+          PYTHONPATH: .
+        run: pytest -v tests/test_openadmet.py
+      - name: Run zero-trust archive & live 29-endpoint recomputation verifier
+        env:
+          PYTHONPATH: .
+        run: python verify_openadmet.py --ci

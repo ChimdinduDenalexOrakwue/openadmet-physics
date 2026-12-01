@@ -1,0 +1,173 @@
+{
+  "tag": "tdc__CYP2C19_Veith",
+  "suite": "TDC_Extended",
+  "task": "classification",
+  "primary_metric": "AUPRC",
+  "higher_is_better": true,
+  "modality_coverage": {
+    "physics_3d": {
+      "train_cov": 1.0,
+      "test_cov": 1.0,
+      "dim": 144
+    },
+    "xtb_qm_fukui": {
+      "train_cov": 0.0167,
+      "test_cov": 0.0178,
+      "used_in_model": false
+    },
+    "foundation_svd": {
+      "train_cov": 1.0,
+      "test_cov": 1.0,
+      "dim": 288
+    }
+  },
+  "published_baselines": {},
+  "targets": {
+    "Y": {
+      "n_train": 10100,
+      "n_test": 2534,
+      "primary_metric": "AUPRC",
+      "higher_is_better": true,
+      "meta_weights": {
+        "Pillar_Physics_QM_Dock": 0.1045,
+        "Pillar_MapLight_Phys_GBDT": 0.2554,
+        "Pillar_Smooth_Dense": 0.1106,
+        "Pillar_Foundation_ResMLP": 0.2338,
+        "Pillar_CheMeleon_DMPNN": 0.2958
+      },
+      "models": {
+        "Morgan_LGBM": {
+          "oof": 0.8293,
+          "test": 0.8564,
+          "ci_95": [
+            0.8348,
+            0.878
+          ],
+          "boot_std": 0.011,
+          "test_auroc": 0.8797,
+          "test_auprc": 0.8564
+        },
+        "Physics_Only_CatBoost": {
+          "oof": 0.8512,
+          "test": 0.8742,
+          "ci_95": [
+            0.8552,
+            0.8922
+          ],
+          "boot_std": 0.0094,
+          "test_auroc": 0.888,
+          "test_auprc": 0.8742
+        },
+        "MapLight_GBDT": {
+          "oof": 0.87,
+          "test": 0.8891,
+          "ci_95": [
+            0.8717,
+            0.9056
+          ],
+          "boot_std": 0.0087,
+          "test_auroc": 0.9017,
+          "test_auprc": 0.8891
+        },
+        "Physics_MapLight_GBDT": {
+          "oof": 0.8738,
+          "test": 0.8954,
+          "ci_95": [
+            0.8782,
+            0.9117
+          ],
+          "boot_std": 0.0087,
+          "test_auroc": 0.9067,
+          "test_auprc": 0.8954
+        },
+        "FM_Pure_MLP": {
+          "oof": 0.8379,
+          "test": 0.8853,
+          "ci_95": [
+            0.8674,
+            0.9019
+          ],
+          "boot_std": 0.0088,
+          "test_auroc": 0.8956,
+          "test_auprc": 0.8853
+        },
+        "FM_Physics_MLP": {
+          "oof": 0.8563,
+          "test": 0.8932,
+          "ci_95": [
+            0.8756,
+            0.9091
+          ],
+          "boot_std": 0.0086,
+          "test_auroc": 0.9026,
+          "test_auprc": 0.8932
+        },
+        "CheMeleon_DMPNN_Pure": {
+          "oof": 0.8715,
+          "test": 0.8881,
+          "ci_95": [
+            0.8706,
+            0.9048
+          ],
+          "boot_std": 0.0089,
+          "test_auroc": 0.9007,
+          "test_auprc": 0.8881
+        },
+        "CheMeleon_DMPNN_Physics": {
+          "oof": 0.8642,
+          "test": 0.8951,
+          "ci_95": [
+            0.8789,
+            0.9103
+          ],
+          "boot_std": 0.0081,
+          "test_auroc": 0.9043,
+          "test_auprc": 0.8951
+        },
+        "OpenADMET_PhysNet_Full": {
+          "oof": 0.8829,
+          "test": 0.9026,
+          "ci_95": [
+            0.8866,
+            0.9172
+          ],
+          "boot_std": 0.0078,
+          "test_auroc": 0.9101,
+          "test_auprc": 0.9026
+        }
+      },
+      "paired_bootstrap_vs_baselines": {
+        "vs_Morgan_LGBM": {
+          "delta": 0.0462,
+          "ci_low": 0.0316,
+          "ci_high": 0.0598,
+          "p_one_sided": 0.0002,
+          "p_two_sided": 0.0004
+        },
+        "vs_MapLight_GBDT": {
+          "delta": 0.0135,
+          "ci_low": 0.0071,
+          "ci_high": 0.0199,
+          "p_one_sided": 0.0004,
+          "p_two_sided": 0.0008
+        },
+        "vs_FM_Pure_MLP": {
+          "delta": 0.0173,
+          "ci_low": 0.0089,
+          "ci_high": 0.026,
+          "p_one_sided": 0.0002,
+          "p_two_sided": 0.0004
+        },
+        "vs_CheMeleon_DMPNN_Pure": {
+          "delta": 0.0145,
+          "ci_low": 0.0078,
+          "ci_high": 0.0217,
+          "p_one_sided": 0.0002,
+          "p_two_sided": 0.0004
+        }
+      }
+    }
+  },
+  "macro_summary": {},
+  "elapsed_sec": 48.4
+}

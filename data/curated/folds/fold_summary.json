@@ -1,0 +1,189 @@
+{
+  "tdc__CYP1A2_Veith": {
+    "n": 10037,
+    "fold_counts": [
+      2008,
+      2008,
+      2007,
+      2007,
+      2007
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "tdc__CYP2C19_Veith": {
+    "n": 10100,
+    "fold_counts": [
+      2020,
+      2020,
+      2020,
+      2020,
+      2020
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "tdc__CYP2C9_Substrate_CarbonMangels": {
+    "n": 531,
+    "fold_counts": [
+      107,
+      106,
+      106,
+      106,
+      106
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "tdc__CYP2C9_Veith": {
+    "n": 9642,
+    "fold_counts": [
+      1929,
+      1929,
+      1928,
+      1928,
+      1928
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "tdc__CYP2D6_Substrate_CarbonMangels": {
+    "n": 530,
+    "fold_counts": [
+      106,
+      106,
+      106,
+      106,
+      106
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "tdc__CYP2D6_Veith": {
+    "n": 10471,
+    "fold_counts": [
+      2095,
+      2094,
+      2094,
+      2094,
+      2094
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "tdc__CYP3A4_Substrate_CarbonMangels": {
+    "n": 533,
+    "fold_counts": [
+      107,
+      107,
+      107,
+      106,
+      106
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "tdc__CYP3A4_Veith": {
+    "n": 9836,
+    "fold_counts": [
+      1968,
+      1967,
+      1967,
+      1967,
+      1967
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "tdc__Clearance_Hepatocyte_AZ": {
+    "n": 817,
+    "fold_counts": [
+      164,
+      164,
+      163,
+      163,
+      163
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "tdc__Clearance_Microsome_AZ": {
+    "n": 881,
+    "fold_counts": [
+      177,
+      176,
+      176,
+      176,
+      176
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "tdc__DILI": {
+    "n": 379,
+    "fold_counts": [
+      76,
+      76,
+      76,
+      76,
+      75
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "tdc__hERG_Karim": {
+    "n": 10513,
+    "fold_counts": [
+      2103,
+      2103,
+      2103,
+      2102,
+      2102
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "tdc__hERG": {
+    "n": 509,
+    "fold_counts": [
+      102,
+      102,
+      102,
+      102,
+      101
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "openadmet__cyp_inhibition": {
+    "n": 4905,
+    "fold_counts": [
+      981,
+      981,
+      981,
+      981,
+      981
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "openadmet__cyp_tdi": {
+    "n": 6145,
+    "fold_counts": [
+      1229,
+      1229,
+      1229,
+      1229,
+      1229
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "openadmet__expansionrx": {
+    "n": 5326,
+    "fold_counts": [
+      1066,
+      1065,
+      1065,
+      1065,
+      1065
+    ],
+    "cross_fold_scaffold_overlap": 0
+  },
+  "openadmet__pxr_induction": {
+    "n": 4139,
+    "fold_counts": [
+      828,
+      828,
+      828,
+      828,
+      827
+    ],
+    "cross_fold_scaffold_overlap": 0
+  }
+}

@@ -1,0 +1,186 @@
+{
+  "tag": "tdc__hERG",
+  "suite": "TDC_Official",
+  "task": "classification",
+  "primary_metric": "AUROC",
+  "higher_is_better": true,
+  "modality_coverage": {
+    "physics_3d": {
+      "train_cov": 1.0,
+      "test_cov": 1.0,
+      "dim": 144
+    },
+    "xtb_qm_fukui": {
+      "train_cov": 1.0,
+      "test_cov": 1.0,
+      "dim": 28,
+      "used_in_model": true
+    },
+    "dock_herg_7cn1": {
+      "train_cov": 1.0,
+      "test_cov": 1.0,
+      "dim": 14,
+      "used_in_model": true
+    },
+    "foundation_svd": {
+      "train_cov": 1.0,
+      "test_cov": 1.0,
+      "dim": 288
+    }
+  },
+  "published_baselines": {
+    "MapLight": 0.871,
+    "MapLight+GNN": 0.88,
+    "Chemprop-RDKit": 0.84,
+    "MiniMol": 0.846,
+    "CFA": 0.875
+  },
+  "targets": {
+    "Y": {
+      "n_train": 509,
+      "n_test": 132,
+      "primary_metric": "AUROC",
+      "higher_is_better": true,
+      "meta_weights": {
+        "Pillar_Physics_QM_Dock": 0.1951,
+        "Pillar_MapLight_Phys_GBDT": 0.265,
+        "Pillar_Smooth_Dense": 0.1476,
+        "Pillar_Foundation_ResMLP": 0.1991,
+        "Pillar_CheMeleon_DMPNN": 0.1931
+      },
+      "models": {
+        "Morgan_LGBM": {
+          "oof": 0.8034,
+          "test": 0.8001,
+          "ci_95": [
+            0.7033,
+            0.8851
+          ],
+          "boot_std": 0.047,
+          "test_auroc": 0.8001,
+          "test_auprc": 0.8972
+        },
+        "Physics_Only_CatBoost": {
+          "oof": 0.8579,
+          "test": 0.8679,
+          "ci_95": [
+            0.7928,
+            0.9325
+          ],
+          "boot_std": 0.036,
+          "test_auroc": 0.8679,
+          "test_auprc": 0.9429
+        },
+        "MapLight_GBDT": {
+          "oof": 0.8652,
+          "test": 0.8697,
+          "ci_95": [
+            0.7935,
+            0.9327
+          ],
+          "boot_std": 0.0356,
+          "test_auroc": 0.8697,
+          "test_auprc": 0.9442
+        },
+        "Physics_MapLight_GBDT": {
+          "oof": 0.8697,
+          "test": 0.8676,
+          "ci_95": [
+            0.7929,
+            0.9307
+          ],
+          "boot_std": 0.0349,
+          "test_auroc": 0.8676,
+          "test_auprc": 0.9464
+        },
+        "FM_Pure_MLP": {
+          "oof": 0.8293,
+          "test": 0.8349,
+          "ci_95": [
+            0.7466,
+            0.9098
+          ],
+          "boot_std": 0.0423,
+          "test_auroc": 0.8349,
+          "test_auprc": 0.9171
+        },
+        "FM_Physics_MLP": {
+          "oof": 0.8383,
+          "test": 0.8128,
+          "ci_95": [
+            0.7159,
+            0.8943
+          ],
+          "boot_std": 0.046,
+          "test_auroc": 0.8128,
+          "test_auprc": 0.9022
+        },
+        "CheMeleon_DMPNN_Pure": {
+          "oof": 0.8633,
+          "test": 0.8209,
+          "ci_95": [
+            0.7312,
+            0.8998
+          ],
+          "boot_std": 0.0438,
+          "test_auroc": 0.8209,
+          "test_auprc": 0.9174
+        },
+        "CheMeleon_DMPNN_Physics": {
+          "oof": 0.8422,
+          "test": 0.8264,
+          "ci_95": [
+            0.735,
+            0.9047
+          ],
+          "boot_std": 0.0437,
+          "test_auroc": 0.8264,
+          "test_auprc": 0.9177
+        },
+        "OpenADMET_PhysNet_Full": {
+          "oof": 0.8753,
+          "test": 0.8703,
+          "ci_95": [
+            0.7948,
+            0.9348
+          ],
+          "boot_std": 0.0363,
+          "test_auroc": 0.8703,
+          "test_auprc": 0.944
+        }
+      },
+      "paired_bootstrap_vs_baselines": {
+        "vs_Morgan_LGBM": {
+          "delta": 0.0701,
+          "ci_low": 0.0171,
+          "ci_high": 0.1272,
+          "p_one_sided": 0.0056,
+          "p_two_sided": 0.0112
+        },
+        "vs_MapLight_GBDT": {
+          "delta": 0.0006,
+          "ci_low": -0.0343,
+          "ci_high": 0.0367,
+          "p_one_sided": 0.4803,
+          "p_two_sided": 0.96061
+        },
+        "vs_FM_Pure_MLP": {
+          "delta": 0.0353,
+          "ci_low": 0.0029,
+          "ci_high": 0.0713,
+          "p_one_sided": 0.0162,
+          "p_two_sided": 0.03239
+        },
+        "vs_CheMeleon_DMPNN_Pure": {
+          "delta": 0.0493,
+          "ci_low": 0.0025,
+          "ci_high": 0.1022,
+          "p_one_sided": 0.0204,
+          "p_two_sided": 0.04079
+        }
+      }
+    }
+  },
+  "macro_summary": {},
+  "elapsed_sec": 47.3
+}

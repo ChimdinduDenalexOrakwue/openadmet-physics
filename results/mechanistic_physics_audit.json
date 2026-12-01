@@ -1,0 +1,292 @@
+{
+  "hERG_biophysics_7CN1": {
+    "split_scope": "TDC::hERG curated train+test pooled (zero-training)",
+    "basic_pka_max": {
+      "n": 641,
+      "n_pos": 438,
+      "pos_mean": 5.1605,
+      "neg_mean": 4.1364,
+      "pos_median": 6.8537,
+      "neg_median": 4.6,
+      "univariate_auroc": 0.5622,
+      "mannwhitney_p": 0.008419
+    },
+    "herg_cationic_lipophilicity": {
+      "n": 641,
+      "n_pos": 438,
+      "pos_mean": 2.7522,
+      "neg_mean": 1.0674,
+      "pos_median": 0.5719,
+      "neg_median": 0.0,
+      "univariate_auroc": 0.6517,
+      "mannwhitney_p": 1.119e-10
+    },
+    "frac_cation_ph74": {
+      "n": 641,
+      "n_pos": 438,
+      "pos_mean": 0.4511,
+      "neg_mean": 0.2995,
+      "pos_median": 0.2847,
+      "neg_median": 0.0,
+      "univariate_auroc": 0.5782,
+      "mannwhitney_p": 0.0009932
+    },
+    "cavalli_3d_n_arom_4p5_8p5": {
+      "n": 636,
+      "n_pos": 434,
+      "pos_mean": 0.7512,
+      "neg_mean": 0.4059,
+      "pos_median": 0.0,
+      "neg_median": 0.0,
+      "univariate_auroc": 0.5997,
+      "mannwhitney_p": 4.999e-06
+    },
+    "vina_7cn1_affinity": {
+      "n": 635,
+      "n_pos": 434,
+      "pos_mean": -7.3773,
+      "neg_mean": -6.5838,
+      "pos_median": -7.4575,
+      "neg_median": -6.7,
+      "univariate_auroc": 0.6678,
+      "mannwhitney_p": 9.932e-12
+    },
+    "vina_7cn1_phe656_contacts": {
+      "n": 635,
+      "n_pos": 434,
+      "pos_mean": 0.7028,
+      "neg_mean": 0.4826,
+      "pos_median": 0.0,
+      "neg_median": 0.0,
+      "univariate_auroc": 0.5436,
+      "mannwhitney_p": 0.02988
+    },
+    "vina_7cn1_tyr652_contacts": {
+      "n": 635,
+      "n_pos": 434,
+      "pos_mean": 17.371,
+      "neg_mean": 16.01,
+      "pos_median": 17.0,
+      "neg_median": 16.0,
+      "univariate_auroc": 0.5519,
+      "mannwhitney_p": 0.03506
+    }
+  },
+  "hERG_biophysics_7CN1_test_only": {
+    "split_scope": "TDC::hERG official test split only (zero-training)",
+    "basic_pka_max": {
+      "n": 132,
+      "n_pos": 97,
+      "pos_mean": 4.7742,
+      "neg_mean": 3.7739,
+      "pos_median": 5.2,
+      "neg_median": 4.6,
+      "univariate_auroc": 0.5517,
+      "mannwhitney_p": 0.3423
+    },
+    "herg_cationic_lipophilicity": {
+      "n": 132,
+      "n_pos": 97,
+      "pos_mean": 2.8895,
+      "neg_mean": 1.1614,
+      "pos_median": 0.7246,
+      "neg_median": 0.0,
+      "univariate_auroc": 0.6091,
+      "mannwhitney_p": 0.04509
+    },
+    "frac_cation_ph74": {
+      "n": 132,
+      "n_pos": 97,
+      "pos_mean": 0.4385,
+      "neg_mean": 0.2515,
+      "pos_median": 0.2063,
+      "neg_median": 0.0,
+      "univariate_auroc": 0.5483,
+      "mannwhitney_p": 0.3788
+    },
+    "cavalli_3d_n_arom_4p5_8p5": {
+      "n": 132,
+      "n_pos": 97,
+      "pos_mean": 0.6289,
+      "neg_mean": 0.4857,
+      "pos_median": 0.0,
+      "neg_median": 0.0,
+      "univariate_auroc": 0.528,
+      "mannwhitney_p": 0.5838
+    },
+    "vina_7cn1_affinity": {
+      "n": 132,
+      "n_pos": 97,
+      "pos_mean": -7.539,
+      "neg_mean": -7.046,
+      "pos_median": -7.543,
+      "neg_median": -7.234,
+      "univariate_auroc": 0.6542,
+      "mannwhitney_p": 0.007014
+    },
+    "vina_7cn1_phe656_contacts": {
+      "n": 132,
+      "n_pos": 97,
+      "pos_mean": 0.6495,
+      "neg_mean": 0.4857,
+      "pos_median": 0.0,
+      "neg_median": 0.0,
+      "univariate_auroc": 0.4906,
+      "mannwhitney_p": 0.8413
+    },
+    "vina_7cn1_tyr652_contacts": {
+      "n": 132,
+      "n_pos": 97,
+      "pos_mean": 17.9588,
+      "neg_mean": 17.3714,
+      "pos_median": 18.0,
+      "neg_median": 19.0,
+      "univariate_auroc": 0.5246,
+      "mannwhitney_p": 0.6681
+    }
+  },
+  "OpenADMET_CYP_blind_test_physics": {
+    "CYP3A4_vs_est_logd74": {
+      "n": 748,
+      "spearman_rho": 0.4557,
+      "p_value": 1.232e-39
+    },
+    "CYP3A4_vs_bulk_lipo": {
+      "n": 748,
+      "spearman_rho": 0.4959,
+      "p_value": 1.116e-47
+    },
+    "CYP3A4_vs_unhindered_heme_N": {
+      "n": 748,
+      "spearman_rho": 0.3168,
+      "p_value": 6.79e-19
+    },
+    "CYP3A4_vs_vina_4d6z_aff": {
+      "n": 748,
+      "spearman_rho": -0.3272,
+      "p_value": 3.998e-20
+    },
+    "CYP2D6_vs_basic_pka": {
+      "n": 748,
+      "spearman_rho": 0.3048,
+      "p_value": 1.518e-17
+    },
+    "CYP2D6_vs_cationic_lipo": {
+      "n": 748,
+      "spearman_rho": 0.3227,
+      "p_value": 1.37e-19
+    },
+    "CYP2D6_vs_vina_4wnu_aff": {
+      "n": 748,
+      "spearman_rho": -0.1509,
+      "p_value": 3.418e-05
+    },
+    "CYP2C9_vs_est_logd74": {
+      "n": 750,
+      "spearman_rho": 0.4783,
+      "p_value": 3.946e-44
+    },
+    "CYP2C9_vs_vina_1r9o_aff": {
+      "n": 750,
+      "spearman_rho": -0.3799,
+      "p_value": 3.644e-27
+    },
+    "CYP1A2_vs_planarity": {
+      "n": 748,
+      "spearman_rho": 0.562,
+      "p_value": 1.673e-63
+    },
+    "CYP1A2_vs_3d_pbf_flatness": {
+      "n": 748,
+      "spearman_rho": -0.3023,
+      "p_value": 2.861e-17
+    },
+    "CYP1A2_vs_vina_2hi4_aff": {
+      "n": 748,
+      "spearman_rho": -0.2418,
+      "p_value": 2.076e-11
+    }
+  },
+  "OpenADMET_CYP3A4_TDI_QM_physics": {
+    "n_tdi_alerts": {
+      "n": 750,
+      "n_pos": 232,
+      "pos_mean": 0.8664,
+      "neg_mean": 0.6969,
+      "pos_median": 1.0,
+      "neg_median": 1.0,
+      "univariate_auroc": 0.5556,
+      "mannwhitney_p": 0.008088
+    },
+    "xtb_homo_ev": {
+      "n": 750,
+      "n_pos": 232,
+      "pos_mean": -10.0564,
+      "neg_mean": -10.1481,
+      "pos_median": -10.1602,
+      "neg_median": -10.195,
+      "univariate_auroc": 0.5344,
+      "mannwhitney_p": 0.1312
+    },
+    "xtb_gap_ev": {
+      "n": 750,
+      "n_pos": 232,
+      "pos_mean": 2.7028,
+      "neg_mean": 2.5727,
+      "pos_median": 2.75,
+      "neg_median": 2.5826,
+      "univariate_auroc": 0.4406,
+      "mannwhitney_p": 0.009262
+    },
+    "xtb_f_minus_max": {
+      "n": 750,
+      "n_pos": 232,
+      "pos_mean": 0.118,
+      "neg_mean": 0.1245,
+      "pos_median": 0.1075,
+      "neg_median": 0.116,
+      "univariate_auroc": 0.446,
+      "mannwhitney_p": 0.01795
+    },
+    "xtb_gsolv_kcal": {
+      "n": 750,
+      "n_pos": 232,
+      "pos_mean": -22.8744,
+      "neg_mean": -21.1881,
+      "pos_median": -20.0992,
+      "neg_median": -19.1792,
+      "univariate_auroc": 0.4542,
+      "mannwhitney_p": 0.04477
+    }
+  },
+  "OpenADMET_PXR_1M13_physics": {
+    "pxr_hydrophobic_bulk": {
+      "n": 513,
+      "spearman_rho": 0.6015,
+      "p_value": 8.714e-52
+    },
+    "est_logd74": {
+      "n": 513,
+      "spearman_rho": 0.5897,
+      "p_value": 2.262e-49
+    },
+    "vina_1m13_aff": {
+      "n": 513,
+      "spearman_rho": -0.2441,
+      "p_value": 2.141e-08
+    },
+    "vina_1m13_arom_contacts": {
+      "n": 513,
+      "spearman_rho": 0.2141,
+      "p_value": 9.898e-07
+    }
+  },
+  "OpenADMET_SiriusT3_pKa_validation": {
+    "n_unique_monoprotic_bases": 314,
+    "bases_spearman": 0.1691,
+    "bases_mae": 2.996,
+    "n_unique_monoprotic_acids": 192,
+    "acids_spearman": 0.2142,
+    "acids_mae": 3.415
+  }
+}

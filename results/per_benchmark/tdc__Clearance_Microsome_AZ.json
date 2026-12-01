@@ -1,0 +1,204 @@
+{
+  "tag": "tdc__Clearance_Microsome_AZ",
+  "suite": "TDC_Official",
+  "task": "regression",
+  "primary_metric": "Spearman",
+  "higher_is_better": true,
+  "modality_coverage": {
+    "physics_3d": {
+      "train_cov": 1.0,
+      "test_cov": 1.0,
+      "dim": 144
+    },
+    "xtb_qm_fukui": {
+      "train_cov": 1.0,
+      "test_cov": 1.0,
+      "dim": 28,
+      "used_in_model": true
+    },
+    "dock_cyp3a4_4d6z": {
+      "train_cov": 1.0,
+      "test_cov": 1.0,
+      "dim": 14,
+      "used_in_model": true
+    },
+    "foundation_svd": {
+      "train_cov": 1.0,
+      "test_cov": 1.0,
+      "dim": 288
+    }
+  },
+  "published_baselines": {
+    "MapLight": 0.626,
+    "MapLight+GNN": 0.63,
+    "Chemprop-RDKit": 0.599,
+    "MiniMol": 0.628,
+    "CFA": 0.625
+  },
+  "targets": {
+    "Y": {
+      "n_train": 881,
+      "n_test": 221,
+      "primary_metric": "Spearman",
+      "higher_is_better": true,
+      "meta_weights": {
+        "Pillar_Physics_QM_Dock": 0.2649,
+        "Pillar_MapLight_Phys_GBDT": 0.2592,
+        "Pillar_Smooth_Dense": 0.0,
+        "Pillar_Foundation_ResMLP": 0.1605,
+        "Pillar_CheMeleon_DMPNN": 0.3154
+      },
+      "models": {
+        "Morgan_LGBM": {
+          "oof": 0.5437,
+          "test": 0.5658,
+          "ci_95": [
+            0.4666,
+            0.6544
+          ],
+          "boot_std": 0.0475,
+          "test_mae": 0.8689,
+          "test_spearman": 0.5658,
+          "test_r2": 0.3039,
+          "test_rae": 0.8198
+        },
+        "Physics_Only_CatBoost": {
+          "oof": 0.5934,
+          "test": 0.6349,
+          "ci_95": [
+            0.5421,
+            0.7191
+          ],
+          "boot_std": 0.0456,
+          "test_mae": 0.7615,
+          "test_spearman": 0.6349,
+          "test_r2": 0.4126,
+          "test_rae": 0.7184
+        },
+        "MapLight_GBDT": {
+          "oof": 0.6252,
+          "test": 0.6186,
+          "ci_95": [
+            0.5322,
+            0.6939
+          ],
+          "boot_std": 0.0418,
+          "test_mae": 0.7835,
+          "test_spearman": 0.6186,
+          "test_r2": 0.3881,
+          "test_rae": 0.7392
+        },
+        "Physics_MapLight_GBDT": {
+          "oof": 0.6248,
+          "test": 0.631,
+          "ci_95": [
+            0.543,
+            0.7077
+          ],
+          "boot_std": 0.0421,
+          "test_mae": 0.7654,
+          "test_spearman": 0.631,
+          "test_r2": 0.405,
+          "test_rae": 0.7221
+        },
+        "FM_Pure_MLP": {
+          "oof": 0.607,
+          "test": 0.5923,
+          "ci_95": [
+            0.4931,
+            0.6798
+          ],
+          "boot_std": 0.0476,
+          "test_mae": 0.7479,
+          "test_spearman": 0.5923,
+          "test_r2": 0.329,
+          "test_rae": 0.7056
+        },
+        "FM_Physics_MLP": {
+          "oof": 0.6218,
+          "test": 0.5926,
+          "ci_95": [
+            0.4957,
+            0.679
+          ],
+          "boot_std": 0.0467,
+          "test_mae": 0.7302,
+          "test_spearman": 0.5926,
+          "test_r2": 0.3372,
+          "test_rae": 0.6889
+        },
+        "CheMeleon_DMPNN_Pure": {
+          "oof": 0.6164,
+          "test": 0.594,
+          "ci_95": [
+            0.4933,
+            0.6814
+          ],
+          "boot_std": 0.0471,
+          "test_mae": 0.733,
+          "test_spearman": 0.594,
+          "test_r2": 0.3525,
+          "test_rae": 0.6915
+        },
+        "CheMeleon_DMPNN_Physics": {
+          "oof": 0.6417,
+          "test": 0.6236,
+          "ci_95": [
+            0.5329,
+            0.7031
+          ],
+          "boot_std": 0.0439,
+          "test_mae": 0.712,
+          "test_spearman": 0.6236,
+          "test_r2": 0.3634,
+          "test_rae": 0.6718
+        },
+        "OpenADMET_PhysNet_Full": {
+          "oof": 0.6619,
+          "test": 0.6365,
+          "ci_95": [
+            0.5472,
+            0.7146
+          ],
+          "boot_std": 0.0427,
+          "test_mae": 0.7205,
+          "test_spearman": 0.6365,
+          "test_r2": 0.4287,
+          "test_rae": 0.6798
+        }
+      },
+      "paired_bootstrap_vs_baselines": {
+        "vs_Morgan_LGBM": {
+          "delta": 0.0708,
+          "ci_low": 0.0124,
+          "ci_high": 0.1347,
+          "p_one_sided": 0.0088,
+          "p_two_sided": 0.0176
+        },
+        "vs_MapLight_GBDT": {
+          "delta": 0.018,
+          "ci_low": -0.0131,
+          "ci_high": 0.0476,
+          "p_one_sided": 0.10978,
+          "p_two_sided": 0.21956
+        },
+        "vs_FM_Pure_MLP": {
+          "delta": 0.0442,
+          "ci_low": 0.0042,
+          "ci_high": 0.0855,
+          "p_one_sided": 0.0156,
+          "p_two_sided": 0.03119
+        },
+        "vs_CheMeleon_DMPNN_Pure": {
+          "delta": 0.0426,
+          "ci_low": 0.0061,
+          "ci_high": 0.0825,
+          "p_one_sided": 0.0132,
+          "p_two_sided": 0.02639
+        }
+      }
+    }
+  },
+  "macro_summary": {},
+  "elapsed_sec": 10.3
+}
