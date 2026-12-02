@@ -607,7 +607,7 @@ def compute_physics_dataframe(smiles_list: List[str], do_3d: bool = True, n_work
 
 def main():
     os.environ["OMP_NUM_THREADS"] = "4"
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     reg = pd.read_parquet(root / "data" / "curated" / "master_molecules.parquet")
     out_p = root / "data" / "features" / "master_physics_3d.parquet"
     out_p.parent.mkdir(parents=True, exist_ok=True)

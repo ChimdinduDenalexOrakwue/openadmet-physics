@@ -20,15 +20,64 @@ from rdkit.Chem.Scaffolds import MurckoScaffold
 
 RDLogger.DisableLog("rdApp.*")
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "data" / "raw"
 CUR = ROOT / "data" / "curated"
-RAW.mkdir(parents=True, exist_ok=True)
-CUR.mkdir(parents=True, exist_ok=True)
 
 MFPGEN = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
 LFC = rdMolStandardize.LargestFragmentChooser()
 UNCH = rdMolStandardize.Uncharger()
+
+
+def _murcko_scaffold_smiles(mol: Chem.Mol) -> str:
+    """Return canonical non-isomeric Bemis-Murcko scaffold SMILES.
+
+    Uses RDKit's native MurckoScaffold.GetScaffoldForMol and falls back to an
+    equivalent graph-pruning implementation if an RDKit build raises RuntimeError
+    in Chem.MurckoDecompose.
+    """
+    try:
+        scaf_mol = MurckoScaffold.GetScaffoldForMol(mol)
+        return Chem.MolToSmiles(scaf_mol, canonical=True, isomericSmiles=False) if scaf_mol else ""
+    except RuntimeError:
+        rw = Chem.RWMol(mol)
+        Chem.RemoveStereochemistry(rw)
+        Chem.FastFindRings(rw)
+        n = rw.GetNumAtoms()
+        in_ring = [rw.GetAtomWithIdx(i).IsInRing() for i in range(n)]
+        adj = {i: {nb.GetIdx() for nb in rw.GetAtomWithIdx(i).GetNeighbors()} for i in range(n)}
+        core = set(range(n))
+        changed = True
+        while changed:
+            changed = False
+            for i in list(core):
+                if not in_ring[i] and len(adj[i] & core) <= 1:
+                    core.remove(i)
+                    changed = True
+        keep = set(core)
+        for i in range(n):
+            if i in core:
+                continue
+            bonds = rw.GetAtomWithIdx(i).GetBonds()
+            if len(bonds) == 1 and bonds[0].GetBondType() == Chem.BondType.DOUBLE:
+                if bonds[0].GetOtherAtomIdx(i) in core:
+                    keep.add(i)
+        if not keep:
+            return ""
+        to_remove = sorted(set(range(n)) - keep, reverse=True)
+        for idx in to_remove:
+            atom = rw.GetAtomWithIdx(idx)
+            for bond in atom.GetBonds():
+                if bond.GetBondType() != Chem.BondType.SINGLE:
+                    continue
+                nb = bond.GetOtherAtom(atom)
+                if nb.GetIdx() in keep and nb.GetIsAromatic() and nb.GetAtomicNum() in (7, 15, 16):
+                    nb.SetNumExplicitHs(nb.GetNumExplicitHs() + 1)
+        for idx in to_remove:
+            rw.RemoveAtom(idx)
+        out = rw.GetMol()
+        Chem.SanitizeMol(out)
+        return Chem.MolToSmiles(out, canonical=True, isomericSmiles=False)
 
 
 def canonicalize_smiles(smi: str) -> Tuple[str | None, str | None]:
@@ -45,8 +94,7 @@ def canonicalize_smiles(smi: str) -> Tuple[str | None, str | None]:
         can = Chem.MolToSmiles(mol, canonical=True, isomericSmiles=True)
         # Neutralized parent for scaffold & leakage audit
         mol_u = UNCH.uncharge(mol)
-        scaf_mol = MurckoScaffold.GetScaffoldForMol(mol_u)
-        scaf = Chem.MolToSmiles(scaf_mol, canonical=True, isomericSmiles=False) if scaf_mol else ""
+        scaf = _murcko_scaffold_smiles(mol_u)
         return can, scaf
     except Exception:
         return None, None
@@ -461,6 +509,8 @@ def build_master_molecule_registry() -> Dict:
 
 def main():
     os.environ["OMP_NUM_THREADS"] = "4"
+    RAW.mkdir(parents=True, exist_ok=True)
+    CUR.mkdir(parents=True, exist_ok=True)
     audits = {}
     audits.update(curate_tdc_official())
     audits.update(curate_openadmet_hf())

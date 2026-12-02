@@ -21,9 +21,9 @@ import pandas as pd
 from scipy.stats import mannwhitneyu, spearmanr
 from sklearn.metrics import roc_auc_score
 
-from src.physics_features import compute_physics_dataframe
+from .physics_features import compute_physics_dataframe
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 CUR = ROOT / "data" / "curated"
 FEAT = ROOT / "data" / "features"
 RES = ROOT / "results"

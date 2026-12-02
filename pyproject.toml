@@ -1,14 +1,40 @@
 [build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
 
 [project]
 name = "openadmet-physics"
-version = "1.0.0"
-description = "Zero-leakage (0/0/0 InChIKey-14) physics-grounded ADMET drug safety & metabolism engine (GFN2-xTB, 3D Vina docking, Hill-calibrated CYP)"
+version = "0.1.0"
+description = "Zero-leakage (0/0/0 InChIKey-14) physics-grounded ADMET drug safety & metabolism engine (GFN2-xTB, 3D Vina docking, Hill-calibrated CYP)."
 readme = "README.md"
-license = {text = "MIT"}
-requires-python = ">=3.11,<3.13"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [
+    { name = "Chimdindu Denalex Orakwue" },
+]
+keywords = [
+    "admet",
+    "drug-discovery",
+    "cheminformatics",
+    "biophysics",
+    "herg",
+    "cyp450",
+    "toxicology",
+    "rdkit",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Topic :: Scientific/Engineering :: Physics",
+]
 dependencies = [
     "numpy>=1.26",
     "pandas>=2.2",
@@ -39,7 +65,27 @@ dev = [
 ]
 
 [project.scripts]
-openadmet-physics = "src.predict_cli:main"
+openadmet-physics = "openadmet_physics.predict_cli:main"
 
-[tool.setuptools.packages.find]
-include = ["src*"]
+[project.urls]
+Homepage = "https://github.com/ChimdinduDenalexOrakwue/openadmet-physics"
+Repository = "https://github.com/ChimdinduDenalexOrakwue/openadmet-physics"
+Issues = "https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/issues"
+Preprint = "https://doi.org/10.5281/zenodo.24733474"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openadmet_physics"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src/openadmet_physics",
+    "/tests",
+    "/README.md",
+    "/LICENSE",
+    "/pyproject.toml",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"

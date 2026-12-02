@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Train lightweight, self-contained deployable physics-augmented ADMET liability
-models for the OpenADMET-PhysNet CLI (`python -m src.predict_cli predict --smiles ...`).
+models for the OpenADMET-PhysNet CLI (`python -m openadmet_physics.predict_cli predict --smiles ...`).
 
 Trained strictly on the curated training splits (NEVER touching test splits),
 combining MapLight multi-resolution fingerprints + RDKit2D/MQN + our 144 mechanistic
@@ -22,9 +22,9 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
-from src.featurizers import smiles_to_maplight_fp, smiles_to_rdkit2d_mqn
+from .featurizers import smiles_to_maplight_fp, smiles_to_rdkit2d_mqn
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 CUR = ROOT / "data" / "curated"
 FEAT = ROOT / "data" / "features"
 MODEL_DIR = ROOT / "results" / "cli_models"

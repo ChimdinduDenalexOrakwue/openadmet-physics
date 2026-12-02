@@ -7,7 +7,7 @@ from __future__ import annotations
 import tarfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 CUR = ROOT / "data" / "curated"
 FEAT = ROOT / "data" / "features"
 OUT_TAR = ROOT / "scratch" / "openadmet_bundle.tar.gz"

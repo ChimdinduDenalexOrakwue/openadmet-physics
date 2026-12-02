@@ -33,7 +33,7 @@ from rdkit.Chem import AllChem
 
 RDLogger.DisableLog("rdApp.*")
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 CUR = ROOT / "data" / "curated"
 FEAT = ROOT / "data" / "features"
 XTB_BIN = str(ROOT / "bin" / "xtb")

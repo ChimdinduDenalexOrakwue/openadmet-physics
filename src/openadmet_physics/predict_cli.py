@@ -26,13 +26,11 @@ import joblib
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+ROOT = Path(__file__).resolve().parents[2]
 
-from src.curate_datasets import canonicalize_smiles
-from src.featurizers import smiles_to_maplight_fp, smiles_to_rdkit2d_mqn
-from src.physics_features import featurize_single_smiles
+from .curate_datasets import canonicalize_smiles
+from .featurizers import smiles_to_maplight_fp, smiles_to_rdkit2d_mqn
+from .physics_features import featurize_single_smiles
 
 MODEL_DIR = ROOT / "results" / "cli_models"
 RES_DIR = ROOT / "results"
@@ -116,7 +114,11 @@ def cmd_featurize(smiles_list: List[str], as_json: bool = False):
 def cmd_predict(smiles_list: List[str], as_json: bool = False):
     bundle_p = MODEL_DIR / "openadmet_deploy_models.joblib"
     if not bundle_p.exists():
-        print(f"Deploy model bundle not found at {bundle_p}. Run `python -m src.train_deploy_models` first.", file=sys.stderr)
+        cwd_bundle = Path.cwd() / "results" / "cli_models" / "openadmet_deploy_models.joblib"
+        if cwd_bundle.exists():
+            bundle_p = cwd_bundle
+    if not bundle_p.exists():
+        print(f"Deploy model bundle not found at {bundle_p}. Run `python -m openadmet_physics.train_deploy_models` first.", file=sys.stderr)
         sys.exit(1)
     bundle = joblib.load(bundle_p)
     phys_cols = bundle["phys_cols"]
@@ -179,6 +181,10 @@ def cmd_predict(smiles_list: List[str], as_json: bool = False):
 
 def cmd_inspect():
     sum_p = RES_DIR / "benchmark_summary.json"
+    if not sum_p.exists():
+        cwd_sum = Path.cwd() / "results" / "benchmark_summary.json"
+        if cwd_sum.exists():
+            sum_p = cwd_sum
     if not sum_p.exists():
         print("benchmark_summary.json not yet generated.")
         return

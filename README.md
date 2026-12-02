@@ -2,7 +2,7 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24733474.svg)](https://doi.org/10.5281/zenodo.24733474)
 [![CI](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/actions/workflows/ci.yml/badge.svg)](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/actions/workflows/ci.yml)
-[![Python 3.11–3.12](https://img.shields.io/badge/python-3.11%20%7C%203.12-1B365D)](#try-it-yourself-quickstart)
+[![Python 3.11–3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-1B365D)](#try-it-yourself-quickstart)
 [![Zero Leakage](https://img.shields.io/badge/leakage-0%2F0%2F0%20InChIKey--14%20(17%2F17)-007A5E)](#real-world-impact--key-results)
 [![License: MIT](https://img.shields.io/badge/license-MIT-47505E)](LICENSE)
 
@@ -90,10 +90,15 @@ Every score below is verified bitwise (`max|Δ| = 0.00e+00`) against [`results/b
 ### Install & Live-Verify All 29 Endpoints
 
 ```bash
+# Option A: Install library & CLI from PyPI (Python 3.11–3.13)
+uv add openadmet-physics
+# or: pip install openadmet-physics
+
+# Option B: Clone & live-verify all 29 endpoints
 git clone https://github.com/ChimdinduDenalexOrakwue/openadmet-physics.git
 cd openadmet-physics
 
-# Recommended: install with uv (Python 3.11 or 3.12)
+# Recommended: install with uv (Python 3.11–3.13)
 uv venv --python 3.12 && uv pip install -e ".[dev]"
 
 # Or with pip
@@ -109,9 +114,7 @@ uv run python verify_openadmet.py --ci
 ### 6-Line Python Example (Mechanistic Drug-Safety Profiler)
 
 ```python
-from src.curate_datasets import canonicalize_smiles
-from src.physics_features import featurize_single_smiles
-from src.predict_cli import mechanistic_flags
+from openadmet_physics import canonicalize_smiles, featurize_single_smiles, mechanistic_flags
 
 can, _ = canonicalize_smiles("COc1ccc(CCN2CCC(Nc3nc4ccccc4n3Cc3ccc(F)cc3)CC2)cc1")  # Astemizole
 phys = featurize_single_smiles((can, True))
@@ -121,11 +124,11 @@ print(f"pKa={phys['phys_est_basic_pka_max']:.1f}  LogD7.4={phys['phys_est_logd_p
 ### CLI Inspector & Featurizer
 
 ```bash
-# Summarize all 29 verified benchmark endpoints & zero-leakage status
-uv run python -m src.predict_cli inspect
+# Summarize all 29 verified benchmark endpoints & zero-leakage status (from repo checkout)
+openadmet-physics inspect
 
 # Profile Astemizole (hERG risk) and Ketoconazole (CYP heme-Fe binder)
-uv run python -m src.predict_cli featurize --smiles \
+openadmet-physics featurize --smiles \
   "COc1ccc(CCN2CCC(Nc3nc4ccccc4n3Cc3ccc(F)cc3)CC2)cc1" \
   "CC(=O)N1CCN(c2ccc(OC[C@H]3CO[C@](Cn4ccnc4)(c4ccc(Cl)cc4Cl)O3)cc2)CC1"
 ```

@@ -34,9 +34,9 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 
-from src.curate_datasets import canonical_connectivity, canonicalize_smiles, inchi_key14
+from .curate_datasets import canonical_connectivity, canonicalize_smiles, inchi_key14
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "data" / "raw" / "openadmet"
 CUR = ROOT / "data" / "curated" / "openadmet"
 

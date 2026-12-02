@@ -3,20 +3,34 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
 CUR = ROOT / "data" / "curated"
 FEAT = ROOT / "data" / "features"
 RES = ROOT / "results"
 
 
+def test_package_public_api():
+    import openadmet_physics
+
+    assert openadmet_physics.__version__ == "0.1.0"
+    can, _ = openadmet_physics.canonicalize_smiles("c1ccncc1")
+    assert can == "c1ccncc1"
+    phys = openadmet_physics.featurize_single_smiles((can, False))
+    flags = openadmet_physics.mechanistic_flags(phys)
+    assert isinstance(flags, list) and len(flags) >= 1
+
+
 def test_canonicalization_and_physics_mechanisms():
-    from src.curate_datasets import canonicalize_smiles
-    from src.physics_features import featurize_single_smiles
+    from openadmet_physics.curate_datasets import canonicalize_smiles
+    from openadmet_physics.physics_features import featurize_single_smiles
 
     # 1. Astemizole (classic potent hERG blocker: basic piperidine amine + lipophilic aromatic)
     astemizole = "COc1ccc(CCN2CCC(Nc3nc4ccccc4n3Cc3ccc(F)cc3)CC2)cc1"
@@ -57,7 +71,7 @@ def test_canonicalization_and_physics_mechanisms():
 
 
 def test_zero_leakage_audit_all_datasets():
-    from src.curate_datasets import inchi_key14
+    from openadmet_physics.curate_datasets import inchi_key14
 
     # Verify InChIKey-14 merges keto-enol and charge-separated phosphorus isomers
     assert inchi_key14("CCOP(=O)(Sc1ccccc1)Sc1ccccc1") == inchi_key14("CCO[P+]([O-])(Sc1ccccc1)Sc1ccccc1")
@@ -83,7 +97,7 @@ def test_scaffold_fold_isolation():
 
 
 def test_metrics_and_st_rae():
-    from src.metrics_and_stats import bootstrap_ci, paired_bootstrap_test, st_rae
+    from openadmet_physics.metrics_and_stats import bootstrap_ci, paired_bootstrap_test, st_rae
 
     yt = np.array([5.0, 6.0, 4.0, 5.5, 6.5, 3.5, 4.5, 5.2, 6.1, 4.8])
     lo = yt - 0.3
@@ -100,6 +114,7 @@ def test_metrics_and_st_rae():
 
 
 if __name__ == "__main__":
+    test_package_public_api()
     test_canonicalization_and_physics_mechanisms()
     test_zero_leakage_audit_all_datasets()
     test_scaffold_fold_isolation()

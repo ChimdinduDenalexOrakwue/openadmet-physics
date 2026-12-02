@@ -13,7 +13,7 @@ from typing import List
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 CUR = ROOT / "data" / "curated"
 FOLD_DIR = CUR / "folds"
 FOLD_DIR.mkdir(parents=True, exist_ok=True)

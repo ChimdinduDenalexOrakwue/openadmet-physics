@@ -1,0 +1,112 @@
+name: Publish openadmet-physics to PyPI
+
+on:
+  push:
+    tags:
+      - "v*"
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: Target repository (pypi or testpypi)
+        required: false
+        default: testpypi
+        type: choice
+        options:
+          - testpypi
+          - pypi
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv python install ${{ matrix.python-version }}
+      - name: Run pytest & zero-leakage verifier
+        run: |
+          uv run --isolated --no-project --python ${{ matrix.python-version }} \
+            --with-editable ".[dev]" \
+            pytest -v tests/test_openadmet.py
+          uv run --isolated --no-project --python ${{ matrix.python-version }} \
+            --with-editable ".[dev]" \
+            python verify_openadmet.py --ci
+
+  build:
+    name: Build sdist and wheel
+    runs-on: ubuntu-latest
+    needs: [test]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Build distributions with uv
+        run: uv build
+      - name: Check distribution metadata with twine
+        run: uvx twine check dist/*
+      - name: Smoke-test wheel installation & CLI
+        run: |
+          uv run --isolated --no-project --python 3.12 --with dist/*.whl python -c "
+          import openadmet_physics
+          from openadmet_physics import canonicalize_smiles, featurize_single_smiles, inchi_key14, mechanistic_flags
+          assert openadmet_physics.__version__ == '0.1.0'
+          can, _ = canonicalize_smiles('COc1ccc(CCN2CCC(Nc3nc4ccccc4n3Cc3ccc(F)cc3)CC2)cc1')
+          phys = featurize_single_smiles((can, True))
+          assert phys['phys_est_basic_pka_max'] >= 8.0 and phys['p3d_ok'] == 1.0
+          assert inchi_key14('O=c1cc[nH]cn1') == inchi_key14('Oc1ccncn1')
+          flags = mechanistic_flags(phys)
+          assert any('HERG' in f for f in flags)
+          print('wheel ok:', openadmet_physics.__version__, round(phys['phys_est_basic_pka_max'], 2), flags[0])
+          "
+          uv run --isolated --no-project --python 3.12 --with dist/*.whl \
+            openadmet-physics featurize --json --smiles "c1ccncc1"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: dist/
+
+  publish-pypi:
+    name: Publish to PyPI (OIDC Trusted Publishing)
+    runs-on: ubuntu-latest
+    needs: [build]
+    if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v') || inputs.repository == 'pypi'
+    environment:
+      name: pypi
+      url: https://pypi.org/p/openadmet-physics
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  publish-testpypi:
+    name: Publish to TestPyPI (OIDC Trusted Publishing)
+    runs-on: ubuntu-latest
+    needs: [build]
+    if: github.event_name == 'workflow_dispatch' && inputs.repository == 'testpypi'
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/openadmet-physics
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/

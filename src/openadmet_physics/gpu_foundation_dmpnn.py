@@ -52,7 +52,7 @@ elif torch.backends.mps.is_available():
 else:
     DEVICE = torch.device("cpu")
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 CUR = ROOT / "data" / "curated"
 FEAT = ROOT / "data" / "features"
 OUT = ROOT / "data" / "gpu_out"

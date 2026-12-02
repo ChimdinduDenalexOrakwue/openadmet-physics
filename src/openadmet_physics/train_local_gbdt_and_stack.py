@@ -4,9 +4,9 @@ Full Local Ablations (Morgan, MapLight, Pure Physics+xTB+Vina, Physics+MapLight+
 + Leak-Free 5-Fold Scaffold-OOF Calibrated Meta-Stacking + 5,000-Bootstrap Statistical Audit.
 
 Usage:
-  python -m src.train_local_gbdt_and_stack --mode local --threads 2   # Train & cache local 5-fold models
-  python -m src.train_local_gbdt_and_stack --mode stack               # Combine local + GPU OOF/test & run 5,000-boot audit
-  python -m src.train_local_gbdt_and_stack --mode all --threads 4     # Full end-to-end
+  python -m openadmet_physics.train_local_gbdt_and_stack --mode local --threads 2   # Train & cache local 5-fold models
+  python -m openadmet_physics.train_local_gbdt_and_stack --mode stack               # Combine local + GPU OOF/test & run 5,000-boot audit
+  python -m openadmet_physics.train_local_gbdt_and_stack --mode all --threads 4     # Full end-to-end
 """
 from __future__ import annotations
 
@@ -29,8 +29,8 @@ from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.preprocessing import RobustScaler
 from sklearn.svm import SVC, SVR
 
-from src.featurizers import smiles_to_maplight_fp, smiles_to_morgan_fp, smiles_to_rdkit2d_mqn
-from src.metrics_and_stats import (
+from .featurizers import smiles_to_maplight_fp, smiles_to_morgan_fp, smiles_to_rdkit2d_mqn
+from .metrics_and_stats import (
     PUBLISHED_OPENADMET_BASELINES,
     PUBLISHED_TDC_BASELINES,
     bootstrap_ci,
@@ -41,7 +41,7 @@ from src.metrics_and_stats import (
 
 warnings.filterwarnings("ignore")
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 CUR = ROOT / "data" / "curated"
 FEAT = ROOT / "data" / "features"
 GPU_OUT = ROOT / "data" / "gpu_out"
