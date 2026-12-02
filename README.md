@@ -18,7 +18,7 @@ Nearly 40% of promising small-molecule drug candidates fail late in clinical dev
 
 ## Why This Is Hard (And Where Standard AI Breaks)
 
-First, **public ADMET benchmarks quietly leak molecules across train and test splits.** Standard canonical SMILES filters only catch identical text strings—they miss keto–enol tautomers, pyrazole protomers, resonance forms, and pentavalent-vs-zwitterionic phosphorus drawings (`P(=O)` vs. `[P+][O-]`) that represent the *exact same chemical* in water. Auditing 17 public suites exposed **143 overlapping training rows across 7 TDC splits**—including **60+ hidden unique `InChIKey-14` tautomer/charge keys (`67` deduplicated rows) across 6 TDC suites** (`117` raw leaks in `TDC::hERG_Karim`, `7` in official `TDC::hERG`, and `2–5` across all five `Veith` CYP splits, plus `153` intra-train duplicates in `Clearance_Hepatocyte_AZ`).
+First, **public ADMET benchmarks quietly leak molecules across train and test splits.** Standard canonical SMILES filters only catch identical text strings—they miss keto–enol tautomers, pyrazole protomers, resonance forms, and pentavalent-vs-zwitterionic phosphorus drawings (`P(=O)` vs. `[P+][O-]`) that represent the *exact same chemical* in water. Auditing 17 public suites exposed **143 overlapping training rows across 7 TDC splits**—including **67 zero-false-positive Tier-3 deduplicated rows (`59` globally unique `InChIKey-14` keys; `62` per-suite sum) across 6 TDC suites** (`59/67` rows in extended `TDC::hERG_Karim`, `6` rows across 4 official `admet_group` suites [`CYP2C9/2D6/3A4_Veith`, `hERG`], and `2` rows in `CYP2C19_Veith`; plus `153` intra-train duplicates in `Clearance_Hepatocyte_AZ`).
 
 Second, **prospective drug-discovery campaigns suffer severe selection bias and physical blind spots.** In the official `OpenADMET` CYP blind challenge, full dose-response curves (`DRC`) were measured mainly on compounds that already flagged positive in primary screening (`CYP2D6` DRC train median $\mathrm{pIC}_{50} = 4.73$ vs. blind test `2.31`; `CYP2D6_is_TDI` prevalence `21.64%` vs. blind test `5.88%`). Pure fingerprint or graph models trained on biased DRC rows dramatically over-predict potency on blind drug candidates—and miss explicit 3D physical triggers like cationic hERG channel binding, unhindered heme-iron nitrogen ligation in `CYP3A4`, and anionic salt-bridging in `CYP2C9`.
 
@@ -29,7 +29,7 @@ Second, **prospective drug-discovery campaigns suffer severe selection bias and 
 **OpenADMET-PhysNet** fixes both the evaluation integrity and the physical modeling end to end:
 
 1. **Certified `0 / 0 / 0` (`Canonical / Connectivity / InChIKey-14`) Zero-Leakage Curation:** Every training-side canonical, connectivity, and `InChIKey-14` tautomer/charge overlap is excised across all **17/17 suites** (keeping every official test set 100% untouched), paired with zero-overlap **Bemis–Murcko scaffold 5-fold CV**.
-2. **Train-Only Physical Hill-Equation Calibration (`−32.7%` Blind MAE / `−30.7%` MA-ST-RAE):** Using strictly the companion `49.5 µM` single-concentration *training* screen (`4,376` molecules, live-verified `0/0/0` overlap with both blind tests), a 3-parameter physical **Hill binding isotherm** with inverse-variance precision weights recalibrates the inactive bulk distribution—slashing blind-test Macro MAE from `0.9892` to **`0.6662`** (`−32.7%`), cutting official `MA-ST-RAE` from `0.8170` to **`0.5665`** (`−30.7%`), and lifting Macro $R^2$ from `0.1204` to **`0.5646`**.
+2. **Train-Only Physical Hill-Equation Calibration (`−32.6%` Blind MAE / `−30.6%` MA-ST-RAE):** Using strictly the companion `49.5 µM` single-concentration *training* screen (`4,376` molecules, live-verified `0/0/0` overlap with both blind tests), a 3-parameter physical **Hill binding isotherm** with inverse-variance precision weights recalibrates the inactive bulk distribution—slashing blind-test Macro MAE from `0.9890` to **`0.6662`** (`−32.6%`, `p₂ = 0.0004` on `CYP1A2`/`CYP2D6`, `0.0260` on `CYP2C9`), cutting official `MA-ST-RAE` from `0.8167` to **`0.5665`** (`−30.6%`), and lifting Macro $R^2$ from `0.1206` to **`0.5646`** (Macro `ρ`: `0.6864 → 0.7417`; archived & CI-verified in [`results/per_benchmark/openadmet__cyp_inhibition_drc_only.json`](results/per_benchmark/openadmet__cyp_inhibition_drc_only.json)).
 3. **5 Orthogonal Physics + Quantum + Docking + Foundation-Model Pillars:** All **48,261** molecules are featurized with **144** 2D/3D mechanistic descriptors (`99.49%` ETKDGv3/MMFF94s convergence), augmented by **4,233** **GFN2-xTB v6.8.0** ALPB(water) + Fukui quantum reactivity calculations (`98.94%` converged) and **7,505** **AutoDock Vina v1.2.7** active-site docks across 6 experimental human cryo-EM/X-ray structures (`7CN1`, `4D6Z`, `4WNU`, `1R9O`, `2HI4`, `1M13`; `99.40%` converged). Five orthogonal pillars (`Physics_QM_Dock`, `MapLight_Phys_GBDT`, `Smooth_Dense`, `Foundation_ResMLP` combining `CheMeleon` + `MoLFormer-XL` + `ChemBERTa-77M-MLM`, and fine-tuned `CheMeleon_DMPNN`) are combined strictly via out-of-fold-only L2-regularized simplex optimization with zero external bioassay pretraining labels.
 
 ---
@@ -53,18 +53,18 @@ Every score below is verified bitwise (`max|Δ| = 0.00e+00`) against [`results/b
 | `CYP2C9_Veith` (AUPRC) | 0.7542 | 0.7914 | 0.7880 | 0.7987 | 0.7786 | **0.8054** `[0.7724, 0.8358]` | **0.0004** / **0.0096** |
 | `CYP2D6_Veith` (AUPRC) | 0.6427 | 0.7271 | 0.7071 | 0.7206 | 0.7097 | **0.7469** `[0.7053, 0.7859]` | **0.0004** / **0.0024** |
 | `CYP3A4_Veith` (AUPRC) | 0.8530 | 0.8897 | 0.8759 | 0.8926 | 0.8579 | **0.8957** `[0.8800, 0.9099]` | **0.0004** / **0.0164** |
-| `CYP2C9_Substrate` (AUPRC) | 0.3652 | **0.4248** | 0.3545 | 0.4051 | 0.4155 | **0.4148** `[0.2914, 0.5750]` | 0.4323 / 0.7239 |
+| `CYP2C9_Substrate` (AUPRC) | 0.3652 | **0.4248** | 0.3545 | 0.4051 | 0.4155 | 0.4148 `[0.2914, 0.5750]` | 0.4323 / 0.7239 |
 | `CYP2D6_Substrate` (AUPRC) | 0.6370 | 0.6902 | 0.7003 | 0.6793 | 0.6990 | **0.7249** `[0.5996, 0.8363]` | **0.0016** / 0.0884 |
-| `CYP3A4_Substrate` (AUROC) | 0.6565 | 0.6364 | 0.6370 | 0.6257 | **0.6910** | **0.6693** `[0.5684, 0.7648]` | 0.7262 / 0.1912 |
+| `CYP3A4_Substrate` (AUROC) | 0.6565 | 0.6364 | 0.6370 | 0.6257 | **0.6910** | 0.6693 `[0.5684, 0.7648]` | 0.7262 / 0.1912 |
 | `hERG`† (AUROC, `0/0/0`) | 0.8001 | 0.8697 | 0.8349 | 0.8209 | 0.8679 | **0.8703** `[0.7948, 0.9348]` | **0.0112** / 0.9606 |
-| `DILI` (AUROC) | 0.8730 | 0.8961 | **0.9383** | 0.9048 | 0.8926 | **0.9248** `[0.8639, 0.9722]` | **0.0472** / 0.0608 |
-| `Clearance_Hepatocyte_AZ` (`ρ`) | 0.3923 | 0.4760 | 0.4793 | 0.4568 | **0.5294** | **0.5166** `[0.4111, 0.6111]` | **0.0028** / 0.0872 |
+| `DILI` (AUROC) | 0.8730 | 0.8961 | **0.9383** | 0.9048 | 0.8926 | 0.9248 `[0.8639, 0.9722]` | **0.0472** / 0.0608 |
+| `Clearance_Hepatocyte_AZ` (`ρ`) | 0.3923 | 0.4760 | 0.4793 | 0.4568 | **0.5294** | 0.5166 `[0.4111, 0.6111]` | **0.0028** / 0.0872 |
 | `Clearance_Microsome_AZ` (`ρ`) | 0.5658 | 0.6186 | 0.5923 | 0.5940 | 0.6349 | **0.6365** `[0.5472, 0.7146]` | **0.0176** / 0.2196 |
 | `CYP1A2_Veith` (Ext., AUPRC) | 0.9190 | 0.9482 | 0.9464 | 0.9506 | 0.9381 | **0.9537** `[0.9453, 0.9617]` | **0.0004** / **0.0004** |
 | `CYP2C19_Veith` (Ext., AUPRC) | 0.8564 | 0.8891 | 0.8853 | 0.8881 | 0.8742 | **0.9026** `[0.8866, 0.9172]` | **0.0004** / **0.0008** |
 | `hERG_Karim`† (Ext., AUROC) | 0.8550 | 0.8967 | 0.8827 | 0.8698 | 0.8753 | **0.8979** `[0.8860, 0.9095]` | **0.0004** / 0.5603 |
 
-*†Evaluated strictly after excising 7 raw train leaks from `TDC::hERG` (`523 → 509`) and 117 raw train leaks from `TDC::hERG_Karim` (`10,755 → 10,513`, `0/0/0` post-clean).*
+*†Evaluated strictly after excising 7 train leaks and merging 7 intra-train duplicates in `TDC::hERG` (`523 → 509`), and excising 117 deduplicated train leaks (`121` raw `InChIKey-14` overlaps) plus merging 125 intra-train duplicates in `TDC::hERG_Karim` (`10,755 → 10,513`, `0/0/0` post-clean).*
 
 ### 2. Official OpenADMET Prospective Blind Challenges (4 Suites / 16 Endpoints)
 
@@ -74,12 +74,12 @@ Every score below is verified bitwise (`max|Δ| = 0.00e+00`) against [`results/b
 | — `CYP1A2 / 2C9 / 2D6 / 3A4` MAE | 748–750 | .773 / .686 / 1.09 / .730 | .700 / .603 / .915 / .641 | .729 / .582 / .834 / .601 | .721 / .603 / .942 / .642 | **.670 / .564 / .819 / .612** | `ρ`: .803 / .810 / .537 / .818 | **.0016 / .0004 / .0004 / .0004** |
 | **CYP TDI (2-Isoform Macro, MCC ↑)** | **750** | 0.2895 | 0.3043 | 0.2877 | 0.2793 | **0.3262** | **AUROC 0.7726, AUPRC 0.4468, F1 0.4537** | `2D6`: .384 / `3A4`: .828 |
 | **PXR Induction Phase 1+2 (`pEC₅₀` MAE ↓)** | **513** | 0.5872 | 0.5014 | 0.4944 | 0.4873 | **0.4729** `[0.430, 0.518]` | **`ρ` 0.7926, `R²` 0.5110, AUC₅ 0.8980** | **0.0008** |
-| **ExpansionRx 9-ADME Macro (MAE ↓)**\* | **2,282** | 0.3663 | 0.3251 | 0.3180 | 0.3297 | **0.3072** | **`ρ` 0.6804, `R²` 0.4173** | **9/9 wins (7/9 `p₂ ≤ .011`)** |
+| **ExpansionRx 9-ADME Macro (MAE ↓)**\* | **2,282** | 0.3663 | 0.3251 | 0.3180 | 0.3297 | **0.3072** | **`ρ` 0.6804, `R²` 0.4173** | **9/9 wins (7/9 `p₂ ≤ 0.0112`)** |
 
 *\*`ExpansionRx` `LogD` MAE is in raw `LogD` units (`0.4617`, `ρ = 0.8073`); the other 8 tasks (`KSOL`, `HLM/MLM CLint`, `Caco-2 Papp/Efflux`, `MPPB`, `MBPB`, `MGMB`) use `log10(x + 1)` units per challenge protocol.*
 
 > ### What It Does Not Do (Honest Limitations)
-> - **Global `GFN2-xTB` descriptors invert on `CYP3A4_TDI`:** In univariate analysis on time-dependent inactivation, global quantum reactivity shifts in the inverse direction (`gap` AUROC `0.4406`, $f^-_{\max}$ `0.4460`, $G_{\text{solv}}$ `0.4542`) because scaffold size and saturation confound global HOMO–LUMO gaps—which is why `PhysNet` pairs QM descriptors with explicit reactive-metabolite site-of-metabolism physics rather than trusting raw global QM alone.
+> - **Global `GFN2-xTB` descriptors invert on `CYP3A4_TDI`:** In univariate analysis on time-dependent inactivation, global quantum reactivity shifts in the inverse direction (`-gap` reactive direction AUROC `0.4406`, i.e., `+gap` AUROC `0.5594` with positives wider at `2.70` vs. `2.57 eV`; $f^-_{\max}$ `0.4460`, $G_{\text{solv}}$ `0.4542`) because scaffold size and saturation confound global HOMO–LUMO gaps—which is why `PhysNet` pairs QM descriptors with explicit reactive-metabolite site-of-metabolism physics rather than trusting raw global QM alone.
 > - **Zero-parameter Hammett $\mathrm{p}K_a$ on electron-deficient heterocycles:** Our fast rule-based micro-$\mathrm{p}K_a$ estimator degrades on electron-deficient SiriusT3 heterocycles (`MAE 2.996–3.415`); high-accuracy $\mathrm{p}K_a$ for exotic medicinal-chemistry rings still benefits from dedicated quantum or experimental titration.
 > - **Small-cohort statistical power:** On compact endpoints (`CYP2C9_Substrate`, `CYP3A4_Substrate`, `TDC::hERG`), `PhysNet` ties or edges strong `MapLight`/`FM` baselines within bootstrap uncertainty—every paired `p`-value is reported candidly above and in `results/benchmark_summary.json`.
 
@@ -137,7 +137,7 @@ openadmet-physics featurize --smiles \
 
 ## Technical Architecture, Full Reproduction & Sister Projects
 
-- **Verified audit & benchmark artifacts:** [`data/curated/dataset_audit.json`](data/curated/dataset_audit.json), [`data/curated/openadmet_cyp_hill_calibration.json`](data/curated/openadmet_cyp_hill_calibration.json), [`results/benchmark_summary.json`](results/benchmark_summary.json), [`results/mechanistic_physics_audit.json`](results/mechanistic_physics_audit.json), [`results/preds/`](results/preds/), and [`docs/figures/generate_hero_svgs.py`](docs/figures/generate_hero_svgs.py).
+- **Verified audit & benchmark artifacts:** [`data/curated/dataset_audit.json`](data/curated/dataset_audit.json), [`data/curated/openadmet_cyp_hill_calibration.json`](data/curated/openadmet_cyp_hill_calibration.json), [`results/benchmark_summary.json`](results/benchmark_summary.json), [`results/per_benchmark/openadmet__cyp_inhibition_drc_only.json`](results/per_benchmark/openadmet__cyp_inhibition_drc_only.json), [`results/mechanistic_physics_audit.json`](results/mechanistic_physics_audit.json), [`results/preds/`](results/preds/), and [`docs/figures/generate_hero_svgs.py`](docs/figures/generate_hero_svgs.py).
 - **Full end-to-end reproduction:** Install optional extras (`uv pip install -e ".[gbdt,docking,gpu]"`), place `xtb` v6.8.0 and `vina` v1.2.7 in `bin/`, and run the pipeline scripts in [`src/`](src/) (`curate_datasets` → `make_scaffold_folds` → `calibrate_openadmet_cyp_train` → `physics_features` → `compute_xtb_qm` → `compute_vina_docking` → `gpu_foundation_dmpnn` → `train_local_gbdt_and_stack` → `structural_physics_analysis` → `verify_openadmet.py`).
 - **Preprint (Zenodo):** [DOI: 10.5281/zenodo.24733474](https://doi.org/10.5281/zenodo.24733474) ([Zenodo Record 24733474](https://zenodo.org/records/24733474)).
 

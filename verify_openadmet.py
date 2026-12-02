@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from openadmet_physics.metrics_and_stats import compute_metric
+from openadmet_physics.metrics_and_stats import compute_metric, st_rae
 
 CUR = ROOT / "data" / "curated"
 FEAT = ROOT / "data" / "features"
@@ -183,9 +183,44 @@ def check_live_benchmark_recomputation(ci_mode: bool = False):
 
     assert n_eps == 29
     assert wins_vs_morgan == 28 and wins_vs_maplight == 27 and wins_vs_chemeleon == 28
+
+    # Also live-verify the pre-Hill DRC-only CYP Inhibition ablation artifact against its 4 NPZ archives
+    drc_p = RES / "per_benchmark" / "openadmet__cyp_inhibition_drc_only.json"
+    assert drc_p.exists(), f"Missing pre-Hill DRC-only baseline artifact: {drc_p}"
+    drc = json.loads(drc_p.read_text())
+    drc_maes, drc_raes, drc_r2s = [], [], []
+    drc_max_diff = 0.0
+    for tcol, td in drc["targets"].items():
+        safe_col = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
+        npz_p = RES / "preds" / f"openadmet__cyp_inhibition_drc_only__{safe_col}.npz"
+        assert npz_p.exists(), f"Missing DRC-only prediction archive: {npz_p}"
+        arr = np.load(npz_p)
+        y_te, te_full = arr["y_te"], arr["te_full"]
+        live_mae = compute_metric(y_te, te_full, "MAE")
+        live_r2 = compute_metric(y_te, te_full, "R2")
+        live_rae = st_rae(y_te, te_full, arr["conf_low"], arr["conf_high"])
+        rec = td["models"]["OpenADMET_PhysNet_Full"]
+        drc_max_diff = max(
+            drc_max_diff,
+            abs(live_mae - rec["test_mae"]),
+            abs(live_r2 - rec["test_r2"]),
+            abs(live_rae - rec["test_st_rae"]),
+        )
+        assert abs(live_mae - rec["test_mae"]) < 1e-3, f"DRC-only MAE mismatch on {tcol}"
+        assert abs(live_r2 - rec["test_r2"]) < 1e-3, f"DRC-only R2 mismatch on {tcol}"
+        assert abs(live_rae - rec["test_st_rae"]) < 1e-3, f"DRC-only ST-RAE mismatch on {tcol}"
+        drc_maes.append(live_mae)
+        drc_raes.append(live_rae)
+        drc_r2s.append(live_r2)
+    drc_m = drc["macro_summary"]["OpenADMET_PhysNet_Full"]
+    assert abs(float(np.mean(drc_maes)) - drc_m["macro_mae"]) < 1e-3
+    assert abs(float(np.mean(drc_raes)) - drc_m["macro_st_rae"]) < 1e-3
+    assert abs(float(np.mean(drc_r2s)) - drc_m["macro_r2"]) < 1e-3
+    max_abs_diff = max(max_abs_diff, drc_max_diff)
     print(
-        f"  PASS: Live-verified {n_eps}/29 endpoints (max|Δ|={max_abs_diff:.2e}) | "
-        f"Wins vs Morgan={wins_vs_morgan}/29 | MapLight={wins_vs_maplight}/29 | CheMeleon={wins_vs_chemeleon}/29."
+        f"  PASS: Live-verified {n_eps}/29 endpoints + 4/4 pre-Hill DRC-only CYP ablations (max|Δ|={max_abs_diff:.2e}) | "
+        f"Wins vs Morgan={wins_vs_morgan}/29 | MapLight={wins_vs_maplight}/29 | CheMeleon={wins_vs_chemeleon}/29 | "
+        f"Hill MAE {drc_m['macro_mae']:.4f} -> {summary['benchmarks']['openadmet__cyp_inhibition']['macro_summary']['OpenADMET_PhysNet_Full']['macro_mae']:.4f}."
     )
 
 

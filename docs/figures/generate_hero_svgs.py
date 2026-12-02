@@ -47,7 +47,7 @@ plt.rcParams.update({
 })
 
 
-def make_leakage_svg(audit: dict, hill: dict, bench: dict):
+def make_leakage_svg(audit: dict, hill: dict, bench: dict, drc_only: dict):
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 4.9), gridspec_kw={"width_ratios": [1.22, 1.0]})
     fig.suptitle(
         "OpenADMET-PhysNet: Certified 0/0/0 InChIKey-14 Zero-Leakage Forensics & Hill CYP Calibration",
@@ -83,7 +83,7 @@ def make_leakage_svg(audit: dict, hill: dict, bench: dict):
     ax1.barh(y, c_arr, height=0.58, color=NAVY, label="Tier 1: Exact Canonical SMILES (12 raw)")
     ax1.barh(y, cn_ex, left=c_arr, height=0.58, color=AMBER, label="Tier 2: Stereoisomer/Charge Connectivity (+66 raw)")
     ax1.barh(y, ik_ex, left=c_arr + cn_ex, height=0.58, color=CRIMSON,
-             label="Tier 3: Hidden InChIKey-14 Tautomer/Charge (60+ uniq. keys / 6 suites)")
+             label="Tier 3: Hidden InChIKey-14 Tautomer/Charge (67 dedup. rows / 59 global keys)")
 
     ax1.set_xscale("symlog", linthresh=10.0)
     ax1.set_xlim(0, 480)
@@ -116,12 +116,16 @@ def make_leakage_svg(audit: dict, hill: dict, bench: dict):
     ax1.legend(loc="upper center", bbox_to_anchor=(0.48, -0.17), ncol=1,
                frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=7.4)
 
-    # Panel B: Hill Calibration
+    # Panel B: Hill Calibration (loaded directly from verified DRC-only vs Hill-calibrated artifacts)
     cyp_m = bench["benchmarks"]["openadmet__cyp_inhibition"]["macro_summary"]["OpenADMET_PhysNet_Full"]
+    drc_m = drc_only["macro_summary"]["OpenADMET_PhysNet_Full"]
     mlbls = ["Macro MAE\n(pIC50 ↓)", "MA-ST-RAE\n(Official ↓)", "Macro R²\n(↑)"]
-    drc_vals = [0.9892, 0.8170, 0.1204]
+    drc_vals = [drc_m["macro_mae"], drc_m["macro_st_rae"], drc_m["macro_r2"]]
     cal_vals = [cyp_m["macro_mae"], cyp_m["macro_st_rae"], cyp_m["macro_r2"]]
-    dstrs = ["−32.7%", "−30.7%", "+0.444"]
+    mae_pct = 100.0 * (cal_vals[0] - drc_vals[0]) / drc_vals[0]
+    rae_pct = 100.0 * (cal_vals[1] - drc_vals[1]) / drc_vals[1]
+    r2_diff = cal_vals[2] - drc_vals[2]
+    dstrs = [f"{mae_pct:+.1f}%".replace("-", "−"), f"{rae_pct:+.1f}%".replace("-", "−"), f"{r2_diff:+.3f}"]
 
     x = np.arange(len(mlbls))
     w = 0.27
@@ -298,7 +302,8 @@ def main():
     bench = json.loads((REPO / "results" / "benchmark_summary.json").read_text())
     audit = json.loads((REPO / "data" / "curated" / "dataset_audit.json").read_text())
     hill = json.loads((REPO / "data" / "curated" / "openadmet_cyp_hill_calibration.json").read_text())
-    make_leakage_svg(audit, hill, bench)
+    drc_only = json.loads((REPO / "results" / "per_benchmark" / "openadmet__cyp_inhibition_drc_only.json").read_text())
+    make_leakage_svg(audit, hill, bench, drc_only)
     make_win_matrix_svg(bench)
 
 
