@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent Zero-Trust Verifier for OpenADMET-PhysNet.
+"""Standalone Independent Verifier for OpenADMET-PhysNet.
 
 Supports two execution modes:
   1. Full Local Mode (default when local parquet/PDB/CLI artifacts exist):
@@ -298,7 +298,7 @@ def check_zero_pii(ci_mode: bool = False):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="OpenADMET-PhysNet Independent Zero-Trust Verifier")
+    ap = argparse.ArgumentParser(description="OpenADMET-PhysNet Standalone Independent Verifier")
     ap.add_argument("--ci", action="store_true", help="Run lightweight CI/archive verification (without large local parquets/PDBs)")
     args = ap.parse_args()
 

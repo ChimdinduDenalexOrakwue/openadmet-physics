@@ -50,7 +50,7 @@ plt.rcParams.update({
 def make_leakage_svg(audit: dict, hill: dict, bench: dict, drc_only: dict):
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 4.9), gridspec_kw={"width_ratios": [1.22, 1.0]})
     fig.suptitle(
-        "OpenADMET-PhysNet: Certified 0/0/0 InChIKey-14 Zero-Leakage Forensics & Hill CYP Calibration",
+        "OpenADMET-PhysNet: Tautomer-Aware Split Audit & Hill CYP Calibration",
         fontsize=11.8, fontweight="bold", color=NAVY, y=0.985,
     )
 
@@ -83,33 +83,32 @@ def make_leakage_svg(audit: dict, hill: dict, bench: dict, drc_only: dict):
     ax1.barh(y, c_arr, height=0.58, color=NAVY, label="Tier 1: Exact Canonical SMILES (12 raw)")
     ax1.barh(y, cn_ex, left=c_arr, height=0.58, color=AMBER, label="Tier 2: Stereoisomer/Charge Connectivity (+66 raw)")
     ax1.barh(y, ik_ex, left=c_arr + cn_ex, height=0.58, color=CRIMSON,
-             label="Tier 3: Hidden InChIKey-14 Tautomer/Charge (67 dedup. rows / 59 global keys)")
+             label="Tier 3: Tautomer/Charge Only (first-block InChIKey; 67 dedup. rows / 59 unique)")
 
     ax1.set_xscale("symlog", linthresh=10.0)
-    ax1.set_xlim(0, 480)
+    ax1.set_xlim(0, 1450)
     ax1.set_xticks([0, 2, 5, 10, 30, 60, 120])
     ax1.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
     ax1.set_yticks(y)
     ax1.set_yticklabels(labels, fontsize=8.0)
     ax1.invert_yaxis()
     ax1.set_xlabel("Raw Train–Test Overlaps Before Excision (symlog scale)")
-    ax1.set_title("A. 143 Train Leaks Excised Across 7 TDC Suites → 0/0/0 on 17/17", pad=8, color=DARK)
+    ax1.set_title("A. 143 Train Overlaps Excised Across 7 TDC Suites (0 Remaining on 17/17)", pad=8, color=DARK)
     ax1.grid(axis="x", linestyle="--", alpha=0.35)
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
 
     for i, (c, ce, ie, rr) in enumerate(zip(c_arr, cn_ex, ik_ex, rem_arr)):
         tot = c + ce + ie
-        cn = c + ce
         ax1.text(
-            tot * 1.07 + 0.45, i, f"{c}/{cn}/{tot}  ({rr} excised → 0/0/0)",
-            va="center", ha="left", fontsize=7.5, color=DARK, fontweight="bold" if i < 2 else "normal",
+            tot * 1.07 + 0.45, i, f"{rr} excised → 0 (T1:{c}, T2:{ce}, T3:{ie})",
+            va="center", ha="left", fontsize=7.2, color=DARK, fontweight="bold" if i < 2 else "normal",
         )
 
     ax1.text(
         0.98, 0.34,
-        "Certified Post-Clean Audit:\n• 0 / 0 / 0 Can / Conn / IK14 (17/17 suites)\n• 0 cross-fold scaffold overlap (17/17)\n• 0 / 0 / 0 raw single-conc vs blind tests\n• 48,261 unique catalog molecules",
-        transform=ax1.transAxes, ha="right", va="center", fontsize=7.3,
+        "Post-Clean Split Verification:\n• 0 exact, connectivity & first-block InChIKey\n  overlaps across all 17/17 suites\n• 0 cross-fold Murcko scaffold overlap (17/17)\n• 0 primary-screen train vs. blind test overlap\n• 48,261 unique curated molecules",
+        transform=ax1.transAxes, ha="right", va="center", multialignment="left", fontsize=7.0,
         bbox=dict(boxstyle="round,pad=0.38", facecolor="#ECFDF5", edgecolor=TEAL, linewidth=0.9),
         color=DARK,
     )
@@ -119,7 +118,7 @@ def make_leakage_svg(audit: dict, hill: dict, bench: dict, drc_only: dict):
     # Panel B: Hill Calibration (loaded directly from verified DRC-only vs Hill-calibrated artifacts)
     cyp_m = bench["benchmarks"]["openadmet__cyp_inhibition"]["macro_summary"]["OpenADMET_PhysNet_Full"]
     drc_m = drc_only["macro_summary"]["OpenADMET_PhysNet_Full"]
-    mlbls = ["Macro MAE\n(pIC50 ↓)", "MA-ST-RAE\n(Official ↓)", "Macro R²\n(↑)"]
+    mlbls = ["Macro MAE\n(pIC50 ↓)", "MA-ST-RAE\n(Std. RAE ↓)", "Macro R²\n(↑)"]
     drc_vals = [drc_m["macro_mae"], drc_m["macro_st_rae"], drc_m["macro_r2"]]
     cal_vals = [cyp_m["macro_mae"], cyp_m["macro_st_rae"], cyp_m["macro_r2"]]
     mae_pct = 100.0 * (cal_vals[0] - drc_vals[0]) / drc_vals[0]
@@ -131,7 +130,7 @@ def make_leakage_svg(audit: dict, hill: dict, bench: dict, drc_only: dict):
     w = 0.27
     gap = 0.045
     b1 = ax2.bar(x - (w / 2 + gap / 2), drc_vals, w, color=SLATE_LIGHT, edgecolor="#334155", linewidth=0.65,
-                 label="DRC-Only Train (Selection-Biased)")
+                 label="Dose-Response-Only Train (Selection-Biased)")
     b2 = ax2.bar(x + (w / 2 + gap / 2), cal_vals, w, color=TEAL, edgecolor="#042F2E", linewidth=0.75,
                  label="Hill-Calibrated PhysNet (Train-Only 49.5 µM)")
     for r, v in zip(b1, drc_vals):
@@ -145,7 +144,7 @@ def make_leakage_svg(audit: dict, hill: dict, bench: dict, drc_only: dict):
     ax2.set_xticklabels(mlbls, fontsize=8.4)
     ax2.set_ylim(0.0, 1.38)
     ax2.set_ylabel("Blind Test Metric (OpenADMET CYP, n=750)")
-    ax2.set_title("B. Hill-Equation Selection-Bias Calibration (0/0/0 Train-Only)", pad=8, color=DARK)
+    ax2.set_title("B. Hill-Equation Selection-Bias Calibration (Train-Only)", pad=8, color=DARK)
     ax2.grid(axis="y", linestyle="--", alpha=0.35)
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)
@@ -154,7 +153,7 @@ def make_leakage_svg(audit: dict, hill: dict, bench: dict, drc_only: dict):
     t2d6 = hill["tdi_inactive_imputation"]["CYP2D6"]
     ax2.text(
         0.50, 0.90,
-        f"49.5 µM single-conc TRAIN (n=4,376; 0/0/0 blind overlap)\n"
+        f"49.5 µM primary-screen TRAIN (n=4,376; 0 blind-test overlap)\n"
         f"Hill Fit MAE: 1A2 {cal_c['CYP1A2']['train_drc_hill_fit_mae']:.3f}, 2C9 {cal_c['CYP2C9']['train_drc_hill_fit_mae']:.3f}, "
         f"2D6 {cal_c['CYP2D6']['train_drc_hill_fit_mae']:.3f}, 3A4 {cal_c['CYP3A4']['train_drc_hill_fit_mae']:.3f}\n"
         f"CYP2D6 TDI prevalence: {t2d6['pos_rate_before']:.1%} → {t2d6['pos_rate_after']:.1%} (blind test 5.9%)",
@@ -209,22 +208,22 @@ def make_win_matrix_svg(bench: dict):
 
     yb = np.arange(len(baselines))
     n_p2, n_p1o, n_nom, n_los = map(np.array, (n_p2, n_p1o, n_nom, n_los))
-    ax1.barh(yb, n_p2, height=0.54, color=TEAL, label="Win (two-sided p₂ < 0.05)")
-    ax1.barh(yb, n_p1o, left=n_p2, height=0.54, color=TEAL_LIGHT, label="Win (one-sided p₁ < 0.05)")
-    ax1.barh(yb, n_nom, left=n_p2 + n_p1o, height=0.54, color="#CBD5E1", label="Nominal Win (p₁ ≥ 0.05)")
+    ax1.barh(yb, n_p2, height=0.54, color=TEAL, label="Win (two-sided p < 0.05)")
+    ax1.barh(yb, n_p1o, left=n_p2, height=0.54, color=TEAL_LIGHT, label="Win (one-sided p < 0.05)")
+    ax1.barh(yb, n_nom, left=n_p2 + n_p1o, height=0.54, color="#CBD5E1", label="Nominal Win (p ≥ 0.05)")
     ax1.barh(yb, n_los, left=n_p2 + n_p1o + n_nom, height=0.54, color="#FCA5A5", label="Baseline Ahead")
 
     for i in range(len(baselines)):
         wt = int(n_p2[i] + n_p1o[i] + n_nom[i])
-        ax1.text(29.5, i, f"{wt}/29  (p₂<0.05: {n_p2[i]})", va="center", ha="left",
-                 fontsize=8.2, fontweight="bold", color=NAVY)
+        ax1.text(29.5, i, f"{wt}/29  (p<0.05: {n_p2[i]})", va="center", ha="left",
+                 fontsize=8.1, fontweight="bold", color=NAVY)
 
     ax1.set_yticks(yb)
     ax1.set_yticklabels([lbl for _, _, lbl in baselines], fontsize=8.4)
     ax1.set_ylim(4.75, -0.55)
     ax1.set_xlim(0, 42.5)
     ax1.set_xticks([0, 5, 10, 15, 20, 25, 29])
-    ax1.set_xlabel("Endpoints Won Out of 29 (17 Zero-Leakage Suites)")
+    ax1.set_xlabel("Endpoints Won Out of 29 (17 Tautomer-Deduplicated Suites)")
     ax1.set_title("A. Head-to-Head Win Rate (5,000-Bootstrap Paired Tests)", pad=8, color=DARK)
     ax1.grid(axis="x", linestyle="--", alpha=0.35)
     ax1.spines["top"].set_visible(False)
@@ -246,15 +245,15 @@ def make_win_matrix_svg(bench: dict):
     flagships = [
         ("DILI (AUROC)", "tdc__DILI", "Y", "test"),
         ("CYP2C19 Veith (AUPRC)", "tdc__CYP2C19_Veith", "Y", "test"),
-        ("hERG Karim 0/0/0 (AUROC)", "tdc__hERG_Karim", "Y", "test"),
-        ("hERG Official 0/0/0 (AUROC)", "tdc__hERG", "Y", "test"),
+        ("hERG Karim (AUROC)", "tdc__hERG_Karim", "Y", "test"),
+        ("hERG Official (AUROC)", "tdc__hERG", "Y", "test"),
         ("PXR Blind Test (Spearman ρ)", "openadmet__pxr_induction", "pEC50", "test_spearman"),
         ("CYP2D6 Veith (AUPRC)", "tdc__CYP2D6_Veith", "Y", "test"),
         ("CYP 4-Iso Blind (Macro ρ)", "openadmet__cyp_inhibition", "__macro__", "macro_spearman"),
-        ("CYP2D6 Sub (AUPRC)", "tdc__CYP2D6_Substrate_CarbonMangels", "Y", "test"),
-        ("CYP3A4 Sub (AUROC)", "tdc__CYP3A4_Substrate_CarbonMangels", "Y", "test"),
-        ("CL Microsome AZ (ρ)", "tdc__Clearance_Microsome_AZ", "Y", "test"),
-        ("CL Hepatocyte AZ (ρ)", "tdc__Clearance_Hepatocyte_AZ", "Y", "test"),
+        ("CYP2D6 Substrate (AUPRC)", "tdc__CYP2D6_Substrate_CarbonMangels", "Y", "test"),
+        ("CYP3A4 Substrate (AUROC)", "tdc__CYP3A4_Substrate_CarbonMangels", "Y", "test"),
+        ("Clearance Microsome AZ (ρ)", "tdc__Clearance_Microsome_AZ", "Y", "test"),
+        ("Clearance Hepatocyte AZ (ρ)", "tdc__Clearance_Hepatocyte_AZ", "Y", "test"),
     ]
     yl = np.arange(len(flagships))
     m_vals, ml_vals, ph_vals = [], [], []
@@ -283,7 +282,7 @@ def make_win_matrix_svg(bench: dict):
     ax2.set_yticklabels([lbl for lbl, _, _, _ in flagships], fontsize=8.0)
     ax2.invert_yaxis()
     ax2.set_xlim(0.34, 1.04)
-    ax2.set_xlabel("Verified Zero-Leakage Test Score (Higher = Better)")
+    ax2.set_xlabel("Tautomer-Deduplicated Test Score (Higher = Better)")
     ax2.set_title("B. Flagship Safety, CYP450, PXR & Clearance Gains", pad=8, color=DARK)
     ax2.grid(axis="x", linestyle="--", alpha=0.35)
     ax2.spines["top"].set_visible(False)

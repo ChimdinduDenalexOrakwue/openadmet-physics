@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   verify:
-    name: Python ${{ matrix.python-version }} (pytest + zero-leakage & live 29-endpoint verification)
+    name: Python ${{ matrix.python-version }} (pytest + deduplication & live 29-endpoint verification)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -28,5 +28,5 @@ jobs:
           pip install -e ".[dev]"
       - name: Run pytest unit & chemical-mechanism invariant suite
         run: pytest -v tests/test_openadmet.py
-      - name: Run zero-trust archive & live 29-endpoint recomputation verifier
+      - name: Run standalone archive & live 29-endpoint recomputation verifier
         run: python verify_openadmet.py --ci
