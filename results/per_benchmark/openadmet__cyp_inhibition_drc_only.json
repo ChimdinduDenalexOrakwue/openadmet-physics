@@ -620,7 +620,7 @@
     "Morgan_LGBM": {
       "macro_primary": 1.0993,
       "macro_mae": 1.0993,
-      "macro_spearman": 0.5724,
+      "macro_spearman": 0.5723,
       "macro_r2": -0.0567,
       "macro_st_rae": 0.9564
     },
@@ -636,11 +636,11 @@
       "macro_mae": 0.9972,
       "macro_spearman": 0.6757,
       "macro_r2": 0.1116,
-      "macro_st_rae": 0.8282
+      "macro_st_rae": 0.8281
     },
     "Physics_MapLight_GBDT": {
-      "macro_primary": 1.0023,
-      "macro_mae": 1.0023,
+      "macro_primary": 1.0024,
+      "macro_mae": 1.0024,
       "macro_spearman": 0.6728,
       "macro_r2": 0.1096,
       "macro_st_rae": 0.8364
@@ -660,8 +660,8 @@
       "macro_st_rae": 0.81
     },
     "CheMeleon_DMPNN_Pure": {
-      "macro_primary": 1.0238,
-      "macro_mae": 1.0238,
+      "macro_primary": 1.0239,
+      "macro_mae": 1.0239,
       "macro_spearman": 0.6474,
       "macro_r2": 0.0642,
       "macro_st_rae": 0.8594
@@ -671,7 +671,7 @@
       "macro_mae": 0.99,
       "macro_spearman": 0.6702,
       "macro_r2": 0.1129,
-      "macro_st_rae": 0.8165
+      "macro_st_rae": 0.8164
     },
     "OpenADMET_PhysNet_Full": {
       "macro_primary": 0.989,

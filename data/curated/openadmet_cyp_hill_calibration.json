@@ -58,16 +58,18 @@
     "CYP2D6": {
       "n_before": 1497,
       "pos_rate_before": 0.2164,
-      "n_confirmed_inactive_imputed": 2725,
       "n_after": 4222,
-      "pos_rate_after": 0.0767
+      "pos_rate_after": 0.0767,
+      "n_putative_negative_imputed": 2725,
+      "imputation_label": "putative_negative_from_49.5uM_direct_inhibition_screen"
     },
     "CYP3A4": {
       "n_before": 3584,
       "pos_rate_before": 0.2132,
-      "n_confirmed_inactive_imputed": 197,
       "n_after": 3781,
-      "pos_rate_after": 0.2021
+      "pos_rate_after": 0.2021,
+      "n_putative_negative_imputed": 197,
+      "imputation_label": "putative_negative_from_49.5uM_direct_inhibition_screen"
     }
   }
 }

@@ -155,28 +155,36 @@
           "ci_low": 0.0329,
           "ci_high": 0.1493,
           "p_one_sided": 0.0008,
-          "p_two_sided": 0.0016
+          "p_two_sided": 0.0016,
+          "p_holm_116": 0.0976,
+          "p_holm_29": 0.0176
         },
         "vs_MapLight_GBDT": {
           "delta": 0.0347,
           "ci_low": -0.0057,
           "ci_high": 0.0777,
           "p_one_sided": 0.04419,
-          "p_two_sided": 0.08838
+          "p_two_sided": 0.08838,
+          "p_holm_116": 1.0,
+          "p_holm_29": 0.95898
         },
         "vs_FM_Pure_MLP": {
           "delta": 0.0246,
           "ci_low": -0.0291,
           "ci_high": 0.0833,
           "p_one_sided": 0.18216,
-          "p_two_sided": 0.36433
+          "p_two_sided": 0.36433,
+          "p_holm_116": 1.0,
+          "p_holm_29": 1.0
         },
         "vs_CheMeleon_DMPNN_Pure": {
           "delta": 0.0456,
           "ci_low": -0.0227,
           "ci_high": 0.11,
           "p_one_sided": 0.09618,
-          "p_two_sided": 0.19236
+          "p_two_sided": 0.19236,
+          "p_holm_116": 1.0,
+          "p_holm_29": 1.0
         }
       }
     }

@@ -68,7 +68,7 @@ BENCHMARKS = [
     {"tag": "tdc__CYP1A2_Veith", "dir": "tdc", "base": "CYP1A2_Veith", "targets": ["Y"], "task": "classification", "metric": "AUPRC", "higher": True, "suite": "TDC_Extended"},
     {"tag": "tdc__CYP2C19_Veith", "dir": "tdc", "base": "CYP2C19_Veith", "targets": ["Y"], "task": "classification", "metric": "AUPRC", "higher": True, "suite": "TDC_Extended"},
     {"tag": "tdc__hERG_Karim", "dir": "tdc", "base": "hERG_Karim", "targets": ["Y"], "task": "classification", "metric": "AUROC", "higher": True, "suite": "TDC_Extended"},
-    # 4 Official OpenADMET Blind Challenges (Unblinded Real Prospective Test Splits)
+    # 4 Official OpenADMET Challenges (Retrospective Evaluation on Originally Blinded Unblinded Test Partitions)
     {
         "tag": "openadmet__cyp_inhibition", "dir": "openadmet", "base": "cyp_inhibition",
         "targets": [
@@ -604,6 +604,7 @@ def run_stack_for_benchmark(cfg: dict) -> Dict:
     metric = cfg["metric"]
     higher = cfg["higher"]
     per_target_results = {}
+    raw_macro_acc: Dict[str, Dict[str, List[float]]] = {}
 
     for j, tcol in enumerate(targets):
         safe_col = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
@@ -709,7 +710,10 @@ def run_stack_for_benchmark(cfg: dict) -> Dict:
             th = th_map.get(mname, 0.5)
             mfn = lambda a, b, _th=th: compute_metric(a, b, metric, threshold=_th)
             ci = bootstrap_ci(y_te, mte, mfn, n_boot=5000, seed=42)
+            raw_test = float(mfn(y_te, mte))
             oof_sc = mfn(y_tr, moof)
+            acc = raw_macro_acc.setdefault(mname, {"primary": [], "mae": [], "spearman": [], "r2": [], "st_rae": [], "auroc": [], "auprc": [], "f1": []})
+            acc["primary"].append(raw_test)
             entry = {
                 "oof": round(float(oof_sc), 4) if np.isfinite(oof_sc) else None,
                 "test": ci["point"],
@@ -717,22 +721,34 @@ def run_stack_for_benchmark(cfg: dict) -> Dict:
                 "boot_std": ci["boot_std"],
             }
             if task == "classification":
-                entry["test_auroc"] = round(compute_metric(y_te, mte, "AUROC"), 4)
-                entry["test_auprc"] = round(compute_metric(y_te, mte, "AUPRC"), 4)
+                raw_auc = float(compute_metric(y_te, mte, "AUROC"))
+                raw_prc = float(compute_metric(y_te, mte, "AUPRC"))
+                acc["auroc"].append(raw_auc)
+                acc["auprc"].append(raw_prc)
+                entry["test_auroc"] = round(raw_auc, 4)
+                entry["test_auprc"] = round(raw_prc, 4)
                 if metric == "MCC":
+                    raw_f1 = float(compute_metric(y_te, mte, "F1", threshold=th))
+                    acc["f1"].append(raw_f1)
                     entry["oof_threshold"] = round(th, 3)
-                    entry["test_f1"] = round(compute_metric(y_te, mte, "F1", threshold=th), 4)
+                    entry["test_f1"] = round(raw_f1, 4)
                     entry["test_precision"] = round(compute_metric(y_te, mte, "Precision", threshold=th), 4)
             else:
-                entry["test_mae"] = round(compute_metric(y_te, mte, "MAE"), 4)
-                entry["test_spearman"] = round(compute_metric(y_te, mte, "Spearman"), 4)
-                entry["test_r2"] = round(compute_metric(y_te, mte, "R2"), 4)
+                raw_mae = float(compute_metric(y_te, mte, "MAE"))
+                raw_sp = float(compute_metric(y_te, mte, "Spearman"))
+                raw_r2 = float(compute_metric(y_te, mte, "R2"))
+                acc["mae"].append(raw_mae)
+                acc["spearman"].append(raw_sp)
+                acc["r2"].append(raw_r2)
+                entry["test_mae"] = round(raw_mae, 4)
+                entry["test_spearman"] = round(raw_sp, 4)
+                entry["test_r2"] = round(raw_r2, 4)
                 entry["test_rae"] = round(compute_metric(y_te, mte, "RAE"), 4)
                 lo_col, hi_col = f"{tcol}_conf_low", f"{tcol}_conf_high"
                 if lo_col in te_df.columns and hi_col in te_df.columns:
-                    entry["test_st_rae"] = round(
-                        st_rae(y_te, mte, te_df[lo_col].values.astype(float), te_df[hi_col].values.astype(float)), 4
-                    )
+                    raw_rae = float(st_rae(y_te, mte, te_df[lo_col].values.astype(float), te_df[hi_col].values.astype(float)))
+                    acc["st_rae"].append(raw_rae)
+                    entry["test_st_rae"] = round(raw_rae, 4)
                 if tag == "openadmet__pxr_induction" and "phase_tag" in te_df.columns:
                     p1 = te_df["phase_tag"].values == "phase_1"
                     p2 = te_df["phase_tag"].values == "phase_2"
@@ -795,20 +811,21 @@ def run_stack_for_benchmark(cfg: dict) -> Dict:
     macro_summary = {}
     if len(targets) > 1:
         for mname in per_target_results[targets[0]]["models"].keys():
-            ms = [per_target_results[t]["models"][mname]["test"] for t in targets]
-            ms_rec = {"macro_primary": round(float(np.nanmean(ms)), 4)}
+            acc = raw_macro_acc[mname]
+            # Strictly average unrounded per-target metrics first, then round once
+            ms_rec = {"macro_primary": round(float(np.nanmean(acc["primary"])), 4)}
             if task == "regression":
-                ms_rec["macro_mae"] = round(float(np.nanmean([per_target_results[t]["models"][mname]["test_mae"] for t in targets])), 4)
-                ms_rec["macro_spearman"] = round(float(np.nanmean([per_target_results[t]["models"][mname]["test_spearman"] for t in targets])), 4)
-                ms_rec["macro_r2"] = round(float(np.nanmean([per_target_results[t]["models"][mname]["test_r2"] for t in targets])), 4)
-                if "test_st_rae" in per_target_results[targets[0]]["models"][mname]:
-                    ms_rec["macro_st_rae"] = round(float(np.nanmean([per_target_results[t]["models"][mname]["test_st_rae"] for t in targets])), 4)
+                ms_rec["macro_mae"] = round(float(np.nanmean(acc["mae"])), 4)
+                ms_rec["macro_spearman"] = round(float(np.nanmean(acc["spearman"])), 4)
+                ms_rec["macro_r2"] = round(float(np.nanmean(acc["r2"])), 4)
+                if acc["st_rae"]:
+                    ms_rec["macro_st_rae"] = round(float(np.nanmean(acc["st_rae"])), 4)
             else:
-                ms_rec["macro_auroc"] = round(float(np.nanmean([per_target_results[t]["models"][mname]["test_auroc"] for t in targets])), 4)
-                ms_rec["macro_auprc"] = round(float(np.nanmean([per_target_results[t]["models"][mname]["test_auprc"] for t in targets])), 4)
+                ms_rec["macro_auroc"] = round(float(np.nanmean(acc["auroc"])), 4)
+                ms_rec["macro_auprc"] = round(float(np.nanmean(acc["auprc"])), 4)
                 if metric == "MCC":
                     ms_rec["macro_mcc"] = ms_rec["macro_primary"]
-                    ms_rec["macro_f1"] = round(float(np.nanmean([per_target_results[t]["models"][mname]["test_f1"] for t in targets])), 4)
+                    ms_rec["macro_f1"] = round(float(np.nanmean(acc["f1"])), 4)
             macro_summary[mname] = ms_rec
         print(f"  >> MACRO [{tag}]: {macro_summary.get('OpenADMET_PhysNet_Full')}", flush=True)
 

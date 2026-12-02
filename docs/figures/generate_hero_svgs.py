@@ -118,7 +118,7 @@ def make_leakage_svg(audit: dict, hill: dict, bench: dict, drc_only: dict):
     # Panel B: Hill Calibration (loaded directly from verified DRC-only vs Hill-calibrated artifacts)
     cyp_m = bench["benchmarks"]["openadmet__cyp_inhibition"]["macro_summary"]["OpenADMET_PhysNet_Full"]
     drc_m = drc_only["macro_summary"]["OpenADMET_PhysNet_Full"]
-    mlbls = ["Macro MAE\n(pIC50 ↓)", "MA-ST-RAE\n(Std. RAE ↓)", "Macro R²\n(↑)"]
+    mlbls = ["Macro MAE\n(pIC50 ↓)", "MA-ST-RAE\n(Soft-Thresh. ↓)", "Macro R²\n(↑)"]
     drc_vals = [drc_m["macro_mae"], drc_m["macro_st_rae"], drc_m["macro_r2"]]
     cal_vals = [cyp_m["macro_mae"], cyp_m["macro_st_rae"], cyp_m["macro_r2"]]
     mae_pct = 100.0 * (cal_vals[0] - drc_vals[0]) / drc_vals[0]
@@ -156,7 +156,7 @@ def make_leakage_svg(audit: dict, hill: dict, bench: dict, drc_only: dict):
         f"49.5 µM primary-screen TRAIN (n=4,376; 0 blind-test overlap)\n"
         f"Hill Fit MAE: 1A2 {cal_c['CYP1A2']['train_drc_hill_fit_mae']:.3f}, 2C9 {cal_c['CYP2C9']['train_drc_hill_fit_mae']:.3f}, "
         f"2D6 {cal_c['CYP2D6']['train_drc_hill_fit_mae']:.3f}, 3A4 {cal_c['CYP3A4']['train_drc_hill_fit_mae']:.3f}\n"
-        f"CYP2D6 TDI prevalence: {t2d6['pos_rate_before']:.1%} → {t2d6['pos_rate_after']:.1%} (blind test 5.9%)",
+        f"CYP2D6 TDI putative-neg. imputed: {t2d6['pos_rate_before']:.1%} → {t2d6['pos_rate_after']:.1%} (test 5.9%)",
         transform=ax2.transAxes, ha="center", va="center", fontsize=7.2,
         bbox=dict(boxstyle="round,pad=0.36", facecolor="#F4F8FB", edgecolor=NAVY, linewidth=0.8),
         color=DARK,
@@ -178,16 +178,16 @@ def make_win_matrix_svg(bench: dict):
         fontsize=11.8, fontweight="bold", color=NAVY, y=0.985,
     )
 
-    # Panel A: Paired Bootstrap Win Rates across all 29 endpoints
+    # Panel A: Paired Bootstrap Win Rates across all 29 endpoints (Holm-Bonferroni 116 + nominal two-sided)
     baselines = [
         ("vs_Morgan_LGBM", "Morgan_LGBM", "vs. Morgan ECFP4 LGBM"),
         ("vs_CheMeleon_DMPNN_Pure", "CheMeleon_DMPNN_Pure", "vs. CheMeleon D-MPNN"),
         ("vs_MapLight_GBDT", "MapLight_GBDT", "vs. MapLight GBDT"),
         ("vs_FM_Pure_MLP", "FM_Pure_MLP", "vs. Multi-FM Pure MLP"),
     ]
-    n_p2, n_p1o, n_nom, n_los = [], [], [], []
+    n_h116, n_p2, n_nom, n_los = [], [], [], []
     for pkey, mkey, _ in baselines:
-        c2 = c1 = cn = cl = 0
+        ch = c2 = cn = cl = 0
         for b in bench["benchmarks"].values():
             for td in b["targets"].values():
                 hi = td["higher_is_better"]
@@ -196,32 +196,33 @@ def make_win_matrix_svg(bench: dict):
                 win = (fsc > bsc) if hi else (fsc < bsc)
                 pt = td["paired_bootstrap_vs_baselines"][pkey]
                 if win:
-                    if pt["p_two_sided"] < 0.05:
+                    if pt.get("p_holm_116", 1.0) < 0.05:
+                        ch += 1
+                    elif pt["p_two_sided"] < 0.05:
                         c2 += 1
-                    elif pt["p_one_sided"] < 0.05:
-                        c1 += 1
                     else:
                         cn += 1
                 else:
                     cl += 1
-        n_p2.append(c2); n_p1o.append(c1); n_nom.append(cn); n_los.append(cl)
+        n_h116.append(ch); n_p2.append(c2); n_nom.append(cn); n_los.append(cl)
 
     yb = np.arange(len(baselines))
-    n_p2, n_p1o, n_nom, n_los = map(np.array, (n_p2, n_p1o, n_nom, n_los))
-    ax1.barh(yb, n_p2, height=0.54, color=TEAL, label="Win (two-sided p < 0.05)")
-    ax1.barh(yb, n_p1o, left=n_p2, height=0.54, color=TEAL_LIGHT, label="Win (one-sided p < 0.05)")
-    ax1.barh(yb, n_nom, left=n_p2 + n_p1o, height=0.54, color="#CBD5E1", label="Nominal Win (p ≥ 0.05)")
-    ax1.barh(yb, n_los, left=n_p2 + n_p1o + n_nom, height=0.54, color="#FCA5A5", label="Baseline Ahead")
+    n_h116, n_p2, n_nom, n_los = map(np.array, (n_h116, n_p2, n_nom, n_los))
+    ax1.barh(yb, n_h116, height=0.54, color=TEAL, label="Win (Holm-116 p < 0.05)")
+    ax1.barh(yb, n_p2, left=n_h116, height=0.54, color=TEAL_LIGHT, label="Win (nominal two-sided p < 0.05)")
+    ax1.barh(yb, n_nom, left=n_h116 + n_p2, height=0.54, color="#CBD5E1", label="Nominal Win (p ≥ 0.05)")
+    ax1.barh(yb, n_los, left=n_h116 + n_p2 + n_nom, height=0.54, color="#F87171", label="Baseline Ahead")
 
     for i in range(len(baselines)):
-        wt = int(n_p2[i] + n_p1o[i] + n_nom[i])
-        ax1.text(29.5, i, f"{wt}/29  (p<0.05: {n_p2[i]})", va="center", ha="left",
-                 fontsize=8.1, fontweight="bold", color=NAVY)
+        wt = int(n_h116[i] + n_p2[i] + n_nom[i])
+        nsig = int(n_h116[i] + n_p2[i])
+        ax1.text(29.5, i, f"{wt}/29  ({n_h116[i]} Holm / {nsig} nom.)", va="center", ha="left",
+                 fontsize=7.6, fontweight="bold", color=NAVY)
 
     ax1.set_yticks(yb)
     ax1.set_yticklabels([lbl for _, _, lbl in baselines], fontsize=8.4)
     ax1.set_ylim(4.75, -0.55)
-    ax1.set_xlim(0, 42.5)
+    ax1.set_xlim(0, 49.0)
     ax1.set_xticks([0, 5, 10, 15, 20, 25, 29])
     ax1.set_xlabel("Endpoints Won Out of 29 (17 Tautomer-Deduplicated Suites)")
     ax1.set_title("A. Head-to-Head Win Rate (5,000-Bootstrap Paired Tests)", pad=8, color=DARK)

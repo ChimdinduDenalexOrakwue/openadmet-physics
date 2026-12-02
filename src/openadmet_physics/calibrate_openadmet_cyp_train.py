@@ -21,8 +21,9 @@ Strictly Zero-Leakage Implementation:
      (`pIC50 = 2.15`) to FDR-insignificant non-inhibitors (`log2fc_fdr > 0.05` or
      `log2fc_estimate >= -0.15`).
   4. Imputes ONLY missing (`NaN`) training entries in `cyp_tdi_train.parquet` for
-     confirmed non-binding single-concentration inactives (`log2fc_fdr > 0.05` or
-     `log2fc_estimate >= -0.15`) as `is_TDI = 0.0`.
+     single-concentration direct-inhibition non-binders (`log2fc_fdr > 0.05` or
+     `log2fc_estimate >= -0.15`) as putative negatives (`is_TDI = 0.0`; NOT
+     experimentally measured TDI labels; see measured-label-only ablation).
 """
 from __future__ import annotations
 
@@ -149,7 +150,7 @@ def main():
             f"fit_MAE={fit_mae:.3f} | new_train_median={tr_inh[col].median():.2f}"
         )
 
-    # 2. Fill missing confirmed single-conc non-binders as is_TDI = 0 in cyp_tdi_train
+    # 2. Fill missing single-conc direct-inhibition non-binders as putative negatives (is_TDI = 0) in cyp_tdi_train
     for enz in ("CYP2D6", "CYP3A4"):
         col = f"{enz}_is_TDI"
         sub = (
@@ -168,7 +169,8 @@ def main():
         report["tdi_inactive_imputation"][enz] = {
             "n_before": n_before,
             "pos_rate_before": round(pos_before, 4),
-            "n_confirmed_inactive_imputed": n_filled,
+            "n_putative_negative_imputed": n_filled,
+            "imputation_label": "putative_negative_from_49.5uM_direct_inhibition_screen",
             "n_after": int(tr_tdi[col].notna().sum()),
             "pos_rate_after": round(float(tr_tdi[col].mean()), 4),
         }

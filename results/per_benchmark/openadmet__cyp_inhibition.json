@@ -173,28 +173,36 @@
           "ci_low": 0.072,
           "ci_high": 0.1344,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_MapLight_GBDT": {
           "delta": 0.03,
           "ci_low": 0.0108,
           "ci_high": 0.0485,
           "p_one_sided": 0.0008,
-          "p_two_sided": 0.0016
+          "p_two_sided": 0.0016,
+          "p_holm_116": 0.0976,
+          "p_holm_29": 0.0288
         },
         "vs_FM_Pure_MLP": {
           "delta": 0.0591,
           "ci_low": 0.0353,
           "ci_high": 0.0822,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_CheMeleon_DMPNN_Pure": {
           "delta": 0.0515,
           "ci_low": 0.0323,
           "ci_high": 0.0708,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         }
       }
     },
@@ -344,28 +352,36 @@
           "ci_low": 0.092,
           "ci_high": 0.1512,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_MapLight_GBDT": {
           "delta": 0.0386,
           "ci_low": 0.0234,
           "ci_high": 0.0541,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_FM_Pure_MLP": {
           "delta": 0.0175,
           "ci_low": -0.0022,
           "ci_high": 0.0374,
           "p_one_sided": 0.04059,
-          "p_two_sided": 0.08118
+          "p_two_sided": 0.08118,
+          "p_holm_116": 1.0,
+          "p_holm_29": 0.8118
         },
         "vs_CheMeleon_DMPNN_Pure": {
           "delta": 0.0384,
           "ci_low": 0.0224,
           "ci_high": 0.0547,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         }
       }
     },
@@ -515,28 +531,36 @@
           "ci_low": 0.2176,
           "ci_high": 0.3232,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_MapLight_GBDT": {
           "delta": 0.0958,
           "ci_low": 0.0627,
           "ci_high": 0.1298,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_FM_Pure_MLP": {
           "delta": 0.0153,
           "ci_low": 0.0038,
           "ci_high": 0.0272,
           "p_one_sided": 0.0064,
-          "p_two_sided": 0.0128
+          "p_two_sided": 0.0128,
+          "p_holm_116": 0.64,
+          "p_holm_29": 0.2048
         },
         "vs_CheMeleon_DMPNN_Pure": {
           "delta": 0.1224,
           "ci_low": 0.0802,
           "ci_high": 0.1651,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         }
       }
     },
@@ -686,28 +710,36 @@
           "ci_low": 0.0865,
           "ci_high": 0.1497,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_MapLight_GBDT": {
           "delta": 0.0297,
           "ci_low": 0.018,
           "ci_high": 0.0409,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_FM_Pure_MLP": {
           "delta": -0.0104,
           "ci_low": -0.0269,
           "ci_high": 0.0074,
           "p_one_sided": 0.87363,
-          "p_two_sided": 0.25315
+          "p_two_sided": 0.25315,
+          "p_holm_116": 1.0,
+          "p_holm_29": 1.0
         },
         "vs_CheMeleon_DMPNN_Pure": {
           "delta": 0.0304,
           "ci_low": 0.0162,
           "ci_high": 0.0449,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         }
       }
     }
@@ -718,13 +750,13 @@
       "macro_mae": 0.8197,
       "macro_spearman": 0.6666,
       "macro_r2": 0.4266,
-      "macro_st_rae": 0.6391
+      "macro_st_rae": 0.6392
     },
     "Physics_Only_CatBoost": {
       "macro_primary": 0.7668,
       "macro_mae": 0.7668,
       "macro_spearman": 0.6931,
-      "macro_r2": 0.4792,
+      "macro_r2": 0.4793,
       "macro_st_rae": 0.6516
     },
     "MapLight_GBDT": {
@@ -737,15 +769,15 @@
     "Physics_MapLight_GBDT": {
       "macro_primary": 0.7205,
       "macro_mae": 0.7205,
-      "macro_spearman": 0.7375,
+      "macro_spearman": 0.7376,
       "macro_r2": 0.5344,
       "macro_st_rae": 0.617
     },
     "FM_Pure_MLP": {
       "macro_primary": 0.6865,
       "macro_mae": 0.6865,
-      "macro_spearman": 0.7137,
-      "macro_r2": 0.5283,
+      "macro_spearman": 0.7136,
+      "macro_r2": 0.5284,
       "macro_st_rae": 0.5968
     },
     "FM_Physics_MLP": {
@@ -760,18 +792,18 @@
       "macro_mae": 0.7268,
       "macro_spearman": 0.7152,
       "macro_r2": 0.5041,
-      "macro_st_rae": 0.5818
+      "macro_st_rae": 0.5819
     },
     "CheMeleon_DMPNN_Physics": {
       "macro_primary": 0.7128,
       "macro_mae": 0.7128,
-      "macro_spearman": 0.7175,
+      "macro_spearman": 0.7174,
       "macro_r2": 0.5092,
-      "macro_st_rae": 0.5781
+      "macro_st_rae": 0.5782
     },
     "OpenADMET_PhysNet_Full": {
-      "macro_primary": 0.6662,
-      "macro_mae": 0.6662,
+      "macro_primary": 0.6661,
+      "macro_mae": 0.6661,
       "macro_spearman": 0.7417,
       "macro_r2": 0.5646,
       "macro_st_rae": 0.5665

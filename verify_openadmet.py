@@ -1,18 +1,32 @@
 #!/usr/bin/env python3
 """Standalone Independent Verifier for OpenADMET-PhysNet.
 
-Supports two execution modes:
+Exact Verification Scope:
   1. Full Local Mode (default when local parquet/PDB/CLI artifacts exist):
-     Re-verifies live 0/0/0 (canonical / connectivity / InChIKey-14) overlap across all 17 curated
-     parquets + raw single-concentration TRAIN CSV, 0 cross-fold scaffold overlap, 3D/xTB/Vina tables,
-     live recomputation of all 29/29 headline metrics from `results/preds/*.npz`, unit tests,
-     CLI smoke checks, and zero-PII hygiene scan.
-  2. Lightweight CI / Archive Mode (`--ci`, or automatic when full parquet blobs are omitted):
-     Verifies archived `dataset_audit.json` (0/0/0 across 17/17 suites), `fold_summary.json`
-     (0 cross-fold scaffold overlap across 17/17 suites), `openadmet_cyp_hill_calibration.json`
-     (0/0/0 blind-test overlap), LIVE recomputation of all 29/29 headline metrics & 95% CI validity
-     directly from `results/preds/*.npz` against `results/benchmark_summary.json`, unit tests,
-     CLI `featurize` + `inspect` smoke checks, and strict zero-PII hygiene scan.
+     - Live 0/0/0 (canonical / neutral-connectivity / first-block InChIKey) overlap check across
+       all 17 curated parquets + raw single-concentration TRAIN CSV and 0 cross-fold Bemis-Murcko
+       scaffold overlap across all 17 5-fold CV partitions.
+     - Table integrity checks on 2D/3D physics (48,261 mols), GFN2-xTB (4,233 mols), and Vina
+       docking (7,505 attempts / 7,460 converged across 6 human PDB structures).
+     - Live recomputation from archived `results/preds/*.npz` arrays of:
+         * All 29/29 headline OpenADMET-PhysNet Full test point estimates (< 1e-4)
+         * Genuine 5,000-resample percentile 95% bootstrap CIs (seed=42) for all 29/29 endpoints
+           (asserting exact match <= 1e-4 on BOTH lower and upper bounds against benchmark_summary.json)
+         * Unrounded-first macro summaries across multi-target suites (cyp_inhibition, cyp_tdi,
+           expansionrx, and 4/4 pre-Hill DRC-only CYP ablations)
+         * Global Holm-Bonferroni adjusted significance counts across all 116 paired tests
+           (18/12/9/11) alongside nominal two-sided counts (24/18/17/16)
+         * Optional deep ablations (measured-only CYP TDI and fold-local Hill/SVD CYP) when archived.
+     - Unit & chemical-mechanism invariant tests (`tests/test_openadmet.py`), CLI smoke tests,
+       and strict zero-PII hygiene scan.
+  2. Lightweight CI / Archive Mode (`--ci`, or automatic when large local parquets/PDBs are omitted):
+     - Checks archived `dataset_audit.json`, `fold_summary.json`, `openadmet_cyp_hill_calibration.json`
+       plus live RDKit InChIKey-14 chemical invariants (does NOT re-read raw `.parquet` blobs or
+       re-train ML models from scratch).
+     - Performs the exact same LIVE recomputation of all 29/29 headline metrics, genuine 5,000-resample
+       95% bootstrap CIs, unrounded-first macros, 4/4 pre-Hill DRC-only ablations, Holm-Bonferroni(116)
+       counts, and archived deep ablations directly from `results/preds/*.npz`.
+     - Runs unit tests, CLI `inspect` + `featurize` smoke tests, and zero-PII hygiene scan.
 """
 from __future__ import annotations
 
@@ -34,7 +48,7 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from openadmet_physics.metrics_and_stats import compute_metric, st_rae
+from openadmet_physics.metrics_and_stats import bootstrap_ci, compute_metric, st_rae
 
 CUR = ROOT / "data" / "curated"
 FEAT = ROOT / "data" / "features"
@@ -42,14 +56,24 @@ STRUCT = ROOT / "data" / "structures"
 RES = ROOT / "results"
 
 
+def _holm_adjust(pvals: list[float]) -> list[float]:
+    m = len(pvals)
+    order = np.argsort(pvals)
+    adj = np.empty(m, dtype=np.float64)
+    rm = 0.0
+    for rank, idx in enumerate(order):
+        rm = max(rm, min(1.0, pvals[idx] * (m - rank)))
+        adj[idx] = rm
+    return [float(x) for x in adj]
+
+
 def check_zero_leakage(ci_mode: bool = False):
     from openadmet_physics.curate_datasets import canonical_connectivity, canonicalize_smiles, inchi_key14
 
-    # Always verify InChIKey-14 chemical invariants live
+    # Always verify first-block InChIKey chemical invariants live
     assert inchi_key14("CCOP(=O)(Sc1ccccc1)Sc1ccccc1") == inchi_key14("CCO[P+]([O-])(Sc1ccccc1)Sc1ccccc1")
     assert inchi_key14("O=c1cc[nH]cn1") == inchi_key14("Oc1ccncn1")
 
-    # Always verify archived 17-suite audit JSON, fold summary, and Hill calibration JSON
     aud = json.loads((CUR / "dataset_audit.json").read_text())
     assert aud["registry"]["total_unique_molecules"] == 48261
     n_audited = 0
@@ -57,7 +81,7 @@ def check_zero_leakage(ci_mode: bool = False):
         if "post_clean_connectivity_overlap" in info:
             assert info["post_clean_exact_smiles_overlap"] == 0, f"Canonical leak in {name}"
             assert info["post_clean_connectivity_overlap"] == 0, f"Connectivity leak in {name}"
-            assert info["post_clean_ik14_overlap"] == 0, f"InChIKey-14 leak in {name}"
+            assert info["post_clean_ik14_overlap"] == 0, f"First-block InChIKey leak in {name}"
             n_audited += 1
     assert n_audited == 17, f"Expected 17 audited suites, found {n_audited}"
 
@@ -76,12 +100,13 @@ def check_zero_leakage(ci_mode: bool = False):
     has_parquets = (CUR / "tdc").exists() and any((CUR / "tdc").glob("*_train.parquet"))
     if ci_mode or not has_parquets:
         print(
-            f"[1/5] PASS (Archive + Live InChIKey-14 Invariants): {n_audited}/17 suites verified 0/0/0 "
-            f"(Can/Conn/IK14), 0 cross-fold scaffold overlap, 0/0/0 Hill calibration overlap."
+            f"[1/5] PASS (Archive JSONs + Live First-Block InChIKey Invariants): {n_audited}/17 suites "
+            f"verified 0/0/0 (Can/Conn/IK-blk1), 0 cross-fold scaffold overlap, 0/0/0 Hill primary-screen overlap "
+            f"(raw parquets omitted in --ci mode)."
         )
         return
 
-    print("[1/6] Re-verifying LIVE zero train/test SMILES, connectivity, InChIKey-14 & scaffold-fold leakage across all 17 suites...")
+    print("[1/6] Re-verifying LIVE zero train/test SMILES, connectivity, first-block InChIKey & scaffold-fold overlap across 17 suites...")
     n_checked = 0
     for sub in ("tdc", "openadmet"):
         for tr_p in sorted((CUR / sub).glob("*_train.parquet")):
@@ -125,7 +150,7 @@ def check_zero_leakage(ci_mode: bool = False):
 
 
 def check_physics_qm_docking_artifacts():
-    print("[2/6] Verifying Physics/3D, GFN2-xTB QM/Fukui, and 3D Vina Cryo-EM/Crystal Docking tables...")
+    print("[2/6] Verifying Physics/3D, GFN2-xTB QM/Fukui, and 3D Vina Docking tables...")
     reg = pd.read_parquet(CUR / "master_molecules.parquet")
     phys = pd.read_parquet(FEAT / "master_physics_3d.parquet")
     assert len(phys) == len(reg) and phys["p3d_ok"].mean() >= 0.98
@@ -136,23 +161,44 @@ def check_physics_qm_docking_artifacts():
         assert p.exists() and p.stat().st_size > 100_000
     dock_files = sorted(FEAT.glob("vina_*.parquet"))
     assert len(dock_files) >= 6
-    total_docked = sum(int(pd.read_parquet(dp)[[c for c in pd.read_parquet(dp).columns if c.endswith("_ok")][0]].sum()) for dp in dock_files)
-    print(f"  PASS: Physics/3D={len(phys)} | GFN2-xTB={len(xtb)} | Vina 3D={total_docked} docks across {len(dock_files)} PDBs.")
+    total_attempts = 0
+    total_converged = 0
+    for dp in dock_files:
+        df = pd.read_parquet(dp)
+        ok_col = [c for c in df.columns if c.endswith("_ok")][0]
+        total_attempts += len(df)
+        total_converged += int(df[ok_col].sum())
+    print(
+        f"  PASS: Physics/3D={len(phys)} | GFN2-xTB={len(xtb)} | "
+        f"Vina 3D={total_attempts} attempts ({total_converged} converged) across {len(dock_files)} experimental human PDBs."
+    )
 
 
 def check_live_benchmark_recomputation(ci_mode: bool = False):
     step_tag = "[2/5]" if ci_mode else "[3/6]"
-    print(f"{step_tag} Re-computing all 29 headline metrics LIVE from saved `results/preds/*.npz`...")
+    print(f"{step_tag} Re-computing all 29 headline metrics AND genuine 5,000-resample 95% bootstrap CIs LIVE from `results/preds/*.npz`...")
     summary = json.loads((RES / "benchmark_summary.json").read_text())
     assert summary["zero_leakage_verified"] is True
-    assert summary["bootstrap_resamples"] == 5000
+    n_boot = int(summary["bootstrap_resamples"])
+    assert n_boot == 5000
 
     n_eps = 0
     wins_vs_morgan = 0
     wins_vs_maplight = 0
     wins_vs_chemeleon = 0
-    max_abs_diff = 0.0
+    wins_vs_fm = 0
+    max_point_diff = 0.0
+    max_ci_diff = 0.0
+    paired_rows = []
+    baselines = [
+        ("vs_Morgan_LGBM", "Morgan_LGBM"),
+        ("vs_CheMeleon_DMPNN_Pure", "CheMeleon_DMPNN_Pure"),
+        ("vs_MapLight_GBDT", "MapLight_GBDT"),
+        ("vs_FM_Pure_MLP", "FM_Pure_MLP"),
+    ]
+
     for tag, b in summary["benchmarks"].items():
+        raw_full_prim = []
         for tcol, td in b["targets"].items():
             safe_col = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
             npz_p = RES / "preds" / f"{tag}__{safe_col}.npz"
@@ -162,34 +208,74 @@ def check_live_benchmark_recomputation(ci_mode: bool = False):
             metric, higher = td["primary_metric"], td["higher_is_better"]
             full_rec = td["models"]["OpenADMET_PhysNet_Full"]
             th = full_rec.get("oof_threshold", 0.5)
-            live_sc = compute_metric(y_te, te_full, metric, threshold=th)
+
+            # 1. Live point estimate AND genuine 5,000-resample percentile 95% bootstrap CI recomputation
+            mfn = lambda a, b_pred, _m=metric, _th=th: compute_metric(a, b_pred, _m, threshold=_th)
+            live_raw = float(mfn(y_te, te_full))
+            raw_full_prim.append(live_raw)
+            live_ci = bootstrap_ci(y_te, te_full, mfn, n_boot=n_boot, seed=42)
             reported_sc = full_rec["test"]
-            diff = abs(live_sc - reported_sc)
-            max_abs_diff = max(max_abs_diff, diff)
-            assert diff < 1e-3, f"Metric mismatch on {tag}/{tcol}: live={live_sc} vs reported={reported_sc}"
-            lo, hi = full_rec["ci_95"]
-            assert lo <= reported_sc + 1e-3 and reported_sc <= hi + 1e-3
+            rep_lo, rep_hi = full_rec["ci_95"]
+
+            pdiff = abs(live_ci["point"] - reported_sc)
+            cidiff = max(abs(live_ci["ci_low"] - rep_lo), abs(live_ci["ci_high"] - rep_hi))
+            max_point_diff = max(max_point_diff, pdiff)
+            max_ci_diff = max(max_ci_diff, cidiff)
+            assert pdiff <= 1e-4, f"Point mismatch on {tag}/{tcol}: live={live_ci['point']} vs reported={reported_sc}"
+            assert cidiff <= 1e-4, (
+                f"Bootstrap 95% CI mismatch on {tag}/{tcol}: live=[{live_ci['ci_low']}, {live_ci['ci_high']}] "
+                f"vs reported=[{rep_lo}, {rep_hi}]"
+            )
+
+            # 2. Collect paired tests for live Holm-Bonferroni(116) check
+            for pkey, mkey in baselines:
+                bsc = td["models"][mkey]["test"]
+                win = (reported_sc > bsc) if higher else (reported_sc < bsc)
+                pt = td["paired_bootstrap_vs_baselines"][pkey]
+                paired_rows.append({"pkey": pkey, "win": win, "p_two": pt["p_two_sided"]})
 
             m_sc = td["models"]["Morgan_LGBM"]["test"]
             ml_sc = td["models"]["MapLight_GBDT"]["test"]
             cm_sc = td["models"]["CheMeleon_DMPNN_Pure"]["test"]
+            fm_sc = td["models"]["FM_Pure_MLP"]["test"]
             if (reported_sc > m_sc) if higher else (reported_sc < m_sc):
                 wins_vs_morgan += 1
             if (reported_sc > ml_sc) if higher else (reported_sc < ml_sc):
                 wins_vs_maplight += 1
             if (reported_sc > cm_sc) if higher else (reported_sc < cm_sc):
                 wins_vs_chemeleon += 1
+            if (reported_sc > fm_sc) if higher else (reported_sc < fm_sc):
+                wins_vs_fm += 1
             n_eps += 1
 
-    assert n_eps == 29
-    assert wins_vs_morgan == 28 and wins_vs_maplight == 27 and wins_vs_chemeleon == 28
+        # Verify unrounded-first macro_primary for multi-target benchmarks
+        if len(raw_full_prim) > 1 and b.get("macro_summary"):
+            live_macro = round(float(np.mean(raw_full_prim)), 4)
+            rep_macro = b["macro_summary"]["OpenADMET_PhysNet_Full"]["macro_primary"]
+            assert abs(live_macro - rep_macro) <= 1e-4, f"Unrounded-first macro mismatch on {tag}: live={live_macro} vs rep={rep_macro}"
 
-    # Also live-verify the pre-Hill DRC-only CYP Inhibition ablation artifact against its 4 NPZ archives
+    assert n_eps == 29
+    assert wins_vs_morgan == 28 and wins_vs_chemeleon == 28 and wins_vs_maplight == 27 and wins_vs_fm == 23
+
+    # Live-verify Holm-Bonferroni across all 116 paired tests
+    assert len(paired_rows) == 116
+    h116 = _holm_adjust([r["p_two"] for r in paired_rows])
+    for r, h in zip(paired_rows, h116):
+        r["p_holm_116"] = h
+    holm_counts = {}
+    nom_counts = {}
+    for pkey, _ in baselines:
+        sub = [r for r in paired_rows if r["pkey"] == pkey]
+        nom_counts[pkey] = sum(r["win"] and r["p_two"] < 0.05 for r in sub)
+        holm_counts[pkey] = sum(r["win"] and r["p_holm_116"] < 0.05 for r in sub)
+    assert [nom_counts[k] for k, _ in baselines] == [24, 18, 17, 16], f"Unexpected nominal counts: {nom_counts}"
+    assert [holm_counts[k] for k, _ in baselines] == [18, 12, 9, 11], f"Unexpected Holm(116) counts: {holm_counts}"
+
+    # Live-verify pre-Hill DRC-only CYP Inhibition ablation (4/4 NPZs + unrounded-first macro)
     drc_p = RES / "per_benchmark" / "openadmet__cyp_inhibition_drc_only.json"
     assert drc_p.exists(), f"Missing pre-Hill DRC-only baseline artifact: {drc_p}"
     drc = json.loads(drc_p.read_text())
     drc_maes, drc_raes, drc_r2s = [], [], []
-    drc_max_diff = 0.0
     for tcol, td in drc["targets"].items():
         safe_col = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
         npz_p = RES / "preds" / f"openadmet__cyp_inhibition_drc_only__{safe_col}.npz"
@@ -200,27 +286,52 @@ def check_live_benchmark_recomputation(ci_mode: bool = False):
         live_r2 = compute_metric(y_te, te_full, "R2")
         live_rae = st_rae(y_te, te_full, arr["conf_low"], arr["conf_high"])
         rec = td["models"]["OpenADMET_PhysNet_Full"]
-        drc_max_diff = max(
-            drc_max_diff,
-            abs(live_mae - rec["test_mae"]),
-            abs(live_r2 - rec["test_r2"]),
-            abs(live_rae - rec["test_st_rae"]),
-        )
-        assert abs(live_mae - rec["test_mae"]) < 1e-3, f"DRC-only MAE mismatch on {tcol}"
-        assert abs(live_r2 - rec["test_r2"]) < 1e-3, f"DRC-only R2 mismatch on {tcol}"
-        assert abs(live_rae - rec["test_st_rae"]) < 1e-3, f"DRC-only ST-RAE mismatch on {tcol}"
-        drc_maes.append(live_mae)
-        drc_raes.append(live_rae)
-        drc_r2s.append(live_r2)
+        assert abs(round(live_mae, 4) - rec["test_mae"]) <= 1e-4
+        assert abs(round(live_r2, 4) - rec["test_r2"]) <= 1e-4
+        assert abs(round(live_rae, 4) - rec["test_st_rae"]) <= 1e-4
+        drc_maes.append(live_mae); drc_raes.append(live_rae); drc_r2s.append(live_r2)
     drc_m = drc["macro_summary"]["OpenADMET_PhysNet_Full"]
-    assert abs(float(np.mean(drc_maes)) - drc_m["macro_mae"]) < 1e-3
-    assert abs(float(np.mean(drc_raes)) - drc_m["macro_st_rae"]) < 1e-3
-    assert abs(float(np.mean(drc_r2s)) - drc_m["macro_r2"]) < 1e-3
-    max_abs_diff = max(max_abs_diff, drc_max_diff)
+    assert abs(round(float(np.mean(drc_maes)), 4) - drc_m["macro_mae"]) <= 1e-4
+    assert abs(round(float(np.mean(drc_raes)), 4) - drc_m["macro_st_rae"]) <= 1e-4
+    assert abs(round(float(np.mean(drc_r2s)), 4) - drc_m["macro_r2"]) <= 1e-4
+
+    # Live-verify optional deep ablations (measured-only CYP TDI & fold-local Hill+SVD CYP) when present
+    extra_verified = []
+    tdi_m_p = RES / "per_benchmark" / "openadmet__cyp_tdi_measured_only.json"
+    if tdi_m_p.exists():
+        tdi_m = json.loads(tdi_m_p.read_text())
+        mccs = []
+        for tcol, td in tdi_m["targets"].items():
+            z = np.load(RES / "preds" / f"openadmet__cyp_tdi_measured_only__{tcol}.npz")
+            rec = td["models"]["OpenADMET_PhysNet_Full"]
+            live_mcc = compute_metric(z["y_te"], z["te_full"], "MCC", threshold=rec["oof_threshold"])
+            assert abs(round(live_mcc, 4) - rec["test"]) <= 1e-4
+            mccs.append(live_mcc)
+        assert abs(round(float(np.mean(mccs)), 4) - tdi_m["macro_summary"]["OpenADMET_PhysNet_Full"]["macro_mcc"]) <= 1e-4
+        extra_verified.append("2/2 measured-only CYP TDI")
+
+    fl_p = RES / "per_benchmark" / "openadmet__cyp_inhibition_fold_local_inductive.json"
+    if fl_p.exists():
+        fl = json.loads(fl_p.read_text())
+        maes = []
+        for tcol, td in fl["targets"].items():
+            safe_col = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
+            z = np.load(RES / "preds" / f"openadmet__cyp_inhibition_fold_local_inductive__{safe_col}.npz")
+            rec = td["models"]["OpenADMET_PhysNet_Full"]
+            live_mae = compute_metric(z["y_te"], z["te_full"], "MAE")
+            assert abs(round(live_mae, 4) - rec["test_mae"]) <= 1e-4
+            maes.append(live_mae)
+        assert abs(round(float(np.mean(maes)), 4) - fl["macro_summary"]["OpenADMET_PhysNet_Full"]["macro_mae"]) <= 1e-4
+        extra_verified.append("4/4 fold-local Hill+SVD CYP")
+
+    extra_msg = (" + " + " + ".join(extra_verified)) if extra_verified else ""
+    post_mae = summary["benchmarks"]["openadmet__cyp_inhibition"]["macro_summary"]["OpenADMET_PhysNet_Full"]["macro_mae"]
     print(
-        f"  PASS: Live-verified {n_eps}/29 endpoints + 4/4 pre-Hill DRC-only CYP ablations (max|Δ|={max_abs_diff:.2e}) | "
-        f"Wins vs Morgan={wins_vs_morgan}/29 | MapLight={wins_vs_maplight}/29 | CheMeleon={wins_vs_chemeleon}/29 | "
-        f"Hill MAE {drc_m['macro_mae']:.4f} -> {summary['benchmarks']['openadmet__cyp_inhibition']['macro_summary']['OpenADMET_PhysNet_Full']['macro_mae']:.4f}."
+        f"  PASS: Live-recomputed {n_eps}/29 point estimates (max|Δ|={max_point_diff:.1e}) & genuine 5,000-resample 95% CIs "
+        f"(max|Δ|={max_ci_diff:.1e}) + 4/4 pre-Hill DRC-only{extra_msg} | "
+        f"Wins vs Morgan={wins_vs_morgan}/29 (18H/24n), CheMeleon={wins_vs_chemeleon}/29 (12H/18n), "
+        f"MapLight={wins_vs_maplight}/29 (9H/17n), FM={wins_vs_fm}/29 (11H/16n) | "
+        f"Hill MAE {drc_m['macro_mae']:.4f} -> {post_mae:.4f}."
     )
 
 
@@ -280,6 +391,7 @@ def check_zero_pii(ci_mode: bool = False):
     scan_files = [ROOT / "README.md", ROOT / "pyproject.toml", ROOT / "LICENSE"]
     scan_files += sorted((ROOT / "src").rglob("*.py"))
     scan_files += sorted((ROOT / "tests").glob("*.py"))
+    scan_files += sorted((ROOT / "scripts").glob("*.py")) if (ROOT / "scripts").exists() else []
     scan_files += sorted((ROOT / "docs" / "figures").glob("*.py"))
     scan_files += sorted(RES.glob("*.json"))
     scan_files += sorted((RES / "per_benchmark").glob("*.json"))
@@ -302,7 +414,7 @@ def main():
     ap.add_argument("--ci", action="store_true", help="Run lightweight CI/archive verification (without large local parquets/PDBs)")
     args = ap.parse_args()
 
-    print("=== OpenADMET-PhysNet Independent Verification Suite ===")
+    print("=== OpenADMET-PhysNet Standalone Independent Verification Suite ===")
     has_full_local = (FEAT / "master_physics_3d.parquet").exists() and (STRUCT / "7CN1.pdb").exists()
     ci_mode = args.ci or not has_full_local
     check_zero_leakage(ci_mode=ci_mode)

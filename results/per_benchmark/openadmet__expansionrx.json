@@ -160,28 +160,36 @@
           "ci_low": 0.077,
           "ci_high": 0.1095,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_MapLight_GBDT": {
           "delta": 0.0133,
           "ci_low": 0.0029,
           "ci_high": 0.0236,
           "p_one_sided": 0.0056,
-          "p_two_sided": 0.0112
+          "p_two_sided": 0.0112,
+          "p_holm_116": 0.5824,
+          "p_holm_29": 0.1568
         },
         "vs_FM_Pure_MLP": {
           "delta": 0.049,
           "ci_low": 0.0406,
           "ci_high": 0.0575,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_CheMeleon_DMPNN_Pure": {
           "delta": 0.064,
           "ci_low": 0.0533,
           "ci_high": 0.0751,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         }
       }
     },
@@ -322,28 +330,36 @@
           "ci_low": 0.0385,
           "ci_high": 0.0638,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_MapLight_GBDT": {
           "delta": 0.049,
           "ci_low": 0.0386,
           "ci_high": 0.0596,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_FM_Pure_MLP": {
           "delta": 0.0138,
           "ci_low": 0.0078,
           "ci_high": 0.0202,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_CheMeleon_DMPNN_Pure": {
           "delta": 0.0026,
           "ci_low": -0.0054,
           "ci_high": 0.0105,
           "p_one_sided": 0.26655,
-          "p_two_sided": 0.53309
+          "p_two_sided": 0.53309,
+          "p_holm_116": 1.0,
+          "p_holm_29": 1.0
         }
       }
     },
@@ -484,28 +500,36 @@
           "ci_low": 0.0552,
           "ci_high": 0.0808,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_MapLight_GBDT": {
           "delta": 0.0023,
           "ci_low": -0.0054,
           "ci_high": 0.0096,
           "p_one_sided": 0.27874,
-          "p_two_sided": 0.55749
+          "p_two_sided": 0.55749,
+          "p_holm_116": 1.0,
+          "p_holm_29": 1.0
         },
         "vs_FM_Pure_MLP": {
           "delta": 0.0332,
           "ci_low": 0.0253,
           "ci_high": 0.0413,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_CheMeleon_DMPNN_Pure": {
           "delta": 0.0248,
           "ci_low": 0.0153,
           "ci_high": 0.0338,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         }
       }
     },
@@ -646,28 +670,36 @@
           "ci_low": 0.0216,
           "ci_high": 0.0449,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_MapLight_GBDT": {
           "delta": 0.0208,
           "ci_low": 0.0124,
           "ci_high": 0.029,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_FM_Pure_MLP": {
           "delta": 0.0226,
           "ci_low": 0.0148,
           "ci_high": 0.0303,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_CheMeleon_DMPNN_Pure": {
           "delta": 0.0131,
           "ci_low": 0.0045,
           "ci_high": 0.0219,
           "p_one_sided": 0.0012,
-          "p_two_sided": 0.0024
+          "p_two_sided": 0.0024,
+          "p_holm_116": 0.1416,
+          "p_holm_29": 0.036
         }
       }
     },
@@ -808,28 +840,36 @@
           "ci_low": 0.1244,
           "ci_high": 0.1484,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_MapLight_GBDT": {
           "delta": 0.0184,
           "ci_low": 0.0128,
           "ci_high": 0.0238,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_FM_Pure_MLP": {
           "delta": 0.0016,
           "ci_low": -0.0021,
           "ci_high": 0.0053,
           "p_one_sided": 0.19856,
-          "p_two_sided": 0.39712
+          "p_two_sided": 0.39712,
+          "p_holm_116": 1.0,
+          "p_holm_29": 1.0
         },
         "vs_CheMeleon_DMPNN_Pure": {
           "delta": 0.0463,
           "ci_low": 0.04,
           "ci_high": 0.0526,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         }
       }
     },
@@ -970,28 +1010,36 @@
           "ci_low": 0.0881,
           "ci_high": 0.1051,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_MapLight_GBDT": {
           "delta": 0.0202,
           "ci_low": 0.0147,
           "ci_high": 0.0258,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_FM_Pure_MLP": {
           "delta": -0.021,
           "ci_low": -0.0261,
           "ci_high": -0.0159,
           "p_one_sided": 1.0,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_CheMeleon_DMPNN_Pure": {
           "delta": 0.0609,
           "ci_low": 0.0551,
           "ci_high": 0.0668,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         }
       }
     },
@@ -1132,28 +1180,36 @@
           "ci_low": -0.0341,
           "ci_high": 0.0101,
           "p_one_sided": 0.85163,
-          "p_two_sided": 0.29714
+          "p_two_sided": 0.29714,
+          "p_holm_116": 1.0,
+          "p_holm_29": 1.0
         },
         "vs_MapLight_GBDT": {
           "delta": 0.0161,
           "ci_low": 0.005,
           "ci_high": 0.0268,
           "p_one_sided": 0.0026,
-          "p_two_sided": 0.0052
+          "p_two_sided": 0.0052,
+          "p_holm_116": 0.286,
+          "p_holm_29": 0.0832
         },
         "vs_FM_Pure_MLP": {
           "delta": 0.0118,
           "ci_low": 0.0058,
           "ci_high": 0.0179,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_CheMeleon_DMPNN_Pure": {
           "delta": -0.025,
           "ci_low": -0.0362,
           "ci_high": -0.014,
           "p_one_sided": 1.0,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         }
       }
     },
@@ -1294,28 +1350,36 @@
           "ci_low": 0.0097,
           "ci_high": 0.0432,
           "p_one_sided": 0.0012,
-          "p_two_sided": 0.0024
+          "p_two_sided": 0.0024,
+          "p_holm_116": 0.1416,
+          "p_holm_29": 0.024
         },
         "vs_MapLight_GBDT": {
           "delta": 0.0172,
           "ci_low": 0.0092,
           "ci_high": 0.0254,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_FM_Pure_MLP": {
           "delta": -0.0072,
           "ci_low": -0.0138,
           "ci_high": -0.0007,
           "p_one_sided": 0.9848,
-          "p_two_sided": 0.03079
+          "p_two_sided": 0.03079,
+          "p_holm_116": 1.0,
+          "p_holm_29": 0.43106
         },
         "vs_CheMeleon_DMPNN_Pure": {
           "delta": 0.0147,
           "ci_low": 0.0077,
           "ci_high": 0.0221,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         }
       }
     },
@@ -1456,28 +1520,36 @@
           "ci_low": 0.0202,
           "ci_high": 0.0578,
           "p_one_sided": 0.0002,
-          "p_two_sided": 0.0004
+          "p_two_sided": 0.0004,
+          "p_holm_116": 0.0464,
+          "p_holm_29": 0.0116
         },
         "vs_MapLight_GBDT": {
           "delta": 0.0038,
           "ci_low": -0.0111,
           "ci_high": 0.0196,
           "p_one_sided": 0.31054,
-          "p_two_sided": 0.62108
+          "p_two_sided": 0.62108,
+          "p_holm_116": 1.0,
+          "p_holm_29": 1.0
         },
         "vs_FM_Pure_MLP": {
           "delta": -0.0061,
           "ci_low": -0.0148,
           "ci_high": 0.0026,
           "p_one_sided": 0.91282,
-          "p_two_sided": 0.17477
+          "p_two_sided": 0.17477,
+          "p_holm_116": 1.0,
+          "p_holm_29": 1.0
         },
         "vs_CheMeleon_DMPNN_Pure": {
           "delta": 0.0012,
           "ci_low": -0.0081,
           "ci_high": 0.0103,
           "p_one_sided": 0.39332,
-          "p_two_sided": 0.78664
+          "p_two_sided": 0.78664,
+          "p_holm_116": 1.0,
+          "p_holm_29": 1.0
         }
       }
     }
@@ -1522,7 +1594,7 @@
     "CheMeleon_DMPNN_Pure": {
       "macro_primary": 0.3297,
       "macro_mae": 0.3297,
-      "macro_spearman": 0.64,
+      "macro_spearman": 0.6399,
       "macro_r2": 0.3371
     },
     "CheMeleon_DMPNN_Physics": {

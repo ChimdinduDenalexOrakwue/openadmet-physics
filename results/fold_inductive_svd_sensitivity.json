@@ -1,0 +1,758 @@
+{
+  "protocol_note": "Strictly fold-inductive 288-d TruncatedSVD (128+96+64) and fold-local fingerprint frequency filtering fit exclusively on folds != k across all 17 suites (29 endpoints); zero validation or test structure peeking.",
+  "total_endpoints": 29,
+  "mean_signed_delta_inductive_minus_transductive": -0.00234,
+  "median_signed_delta": 0.0003,
+  "mean_abs_diff": 0.00385,
+  "max_abs_diff": 0.0465,
+  "n_endpoints_p_two_sided_lt_0.05": 13,
+  "wins_vs_baselines_under_fold_inductive_svd": {
+    "Morgan_LGBM": "28/29",
+    "MapLight_GBDT": "26/29",
+    "FM_Pure_MLP": "23/29",
+    "CheMeleon_DMPNN_Pure": "27/29"
+  },
+  "elapsed_sec": 2883.7,
+  "benchmarks": {
+    "tdc__hERG": {
+      "tag": "tdc__hERG",
+      "elapsed_sec": 199.7,
+      "targets": {
+        "Y": {
+          "metric": "AUROC",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.8703,
+          "fold_inductive_svd_test": 0.8691,
+          "delta_inductive_minus_transductive": -0.0012,
+          "abs_diff": 0.0012,
+          "paired_bootstrap_p_two_sided": 0.74985,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": false,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.2486,
+            "Pillar_MapLight_Phys_GBDT": 0.1925,
+            "Pillar_Smooth_Dense": 0.1596,
+            "Pillar_Foundation_ResMLP": 0.2037,
+            "Pillar_CheMeleon_DMPNN": 0.1956
+          }
+        }
+      }
+    },
+    "tdc__DILI": {
+      "tag": "tdc__DILI",
+      "elapsed_sec": 198.9,
+      "targets": {
+        "Y": {
+          "metric": "AUROC",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.9248,
+          "fold_inductive_svd_test": 0.923,
+          "delta_inductive_minus_transductive": -0.0017,
+          "abs_diff": 0.0017,
+          "paired_bootstrap_p_two_sided": 0.73985,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": false,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.1102,
+            "Pillar_MapLight_Phys_GBDT": 0.157,
+            "Pillar_Smooth_Dense": 0.1719,
+            "Pillar_Foundation_ResMLP": 0.2579,
+            "Pillar_CheMeleon_DMPNN": 0.303
+          }
+        }
+      }
+    },
+    "tdc__CYP2C9_Substrate_CarbonMangels": {
+      "tag": "tdc__CYP2C9_Substrate_CarbonMangels",
+      "elapsed_sec": 170.8,
+      "targets": {
+        "Y": {
+          "metric": "AUPRC",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.4148,
+          "fold_inductive_svd_test": 0.4112,
+          "delta_inductive_minus_transductive": -0.0037,
+          "abs_diff": 0.0037,
+          "paired_bootstrap_p_two_sided": 0.97061,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": false,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.4714,
+            "Pillar_MapLight_Phys_GBDT": 0.3086,
+            "Pillar_Smooth_Dense": 0.0,
+            "Pillar_Foundation_ResMLP": 0.04,
+            "Pillar_CheMeleon_DMPNN": 0.18
+          }
+        }
+      }
+    },
+    "tdc__CYP2D6_Substrate_CarbonMangels": {
+      "tag": "tdc__CYP2D6_Substrate_CarbonMangels",
+      "elapsed_sec": 185.9,
+      "targets": {
+        "Y": {
+          "metric": "AUPRC",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.7249,
+          "fold_inductive_svd_test": 0.7115,
+          "delta_inductive_minus_transductive": -0.0134,
+          "abs_diff": 0.0134,
+          "paired_bootstrap_p_two_sided": 0.03239,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.3149,
+            "Pillar_MapLight_Phys_GBDT": 0.5337,
+            "Pillar_Smooth_Dense": 0.0,
+            "Pillar_Foundation_ResMLP": 0.0,
+            "Pillar_CheMeleon_DMPNN": 0.1515
+          }
+        }
+      }
+    },
+    "tdc__CYP3A4_Substrate_CarbonMangels": {
+      "tag": "tdc__CYP3A4_Substrate_CarbonMangels",
+      "elapsed_sec": 90.6,
+      "targets": {
+        "Y": {
+          "metric": "AUROC",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.6693,
+          "fold_inductive_svd_test": 0.6718,
+          "delta_inductive_minus_transductive": 0.0025,
+          "abs_diff": 0.0025,
+          "paired_bootstrap_p_two_sided": 0.4907,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.3373,
+            "Pillar_MapLight_Phys_GBDT": 0.1817,
+            "Pillar_Smooth_Dense": 0.0895,
+            "Pillar_Foundation_ResMLP": 0.3039,
+            "Pillar_CheMeleon_DMPNN": 0.0876
+          }
+        }
+      }
+    },
+    "tdc__Clearance_Hepatocyte_AZ": {
+      "tag": "tdc__Clearance_Hepatocyte_AZ",
+      "elapsed_sec": 157.3,
+      "targets": {
+        "Y": {
+          "metric": "Spearman",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.5166,
+          "fold_inductive_svd_test": 0.5204,
+          "delta_inductive_minus_transductive": 0.0038,
+          "abs_diff": 0.0038,
+          "paired_bootstrap_p_two_sided": 0.30074,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.1354,
+            "Pillar_MapLight_Phys_GBDT": 0.3206,
+            "Pillar_Smooth_Dense": 0.0128,
+            "Pillar_Foundation_ResMLP": 0.1993,
+            "Pillar_CheMeleon_DMPNN": 0.3318
+          }
+        }
+      }
+    },
+    "tdc__Clearance_Microsome_AZ": {
+      "tag": "tdc__Clearance_Microsome_AZ",
+      "elapsed_sec": 183.3,
+      "targets": {
+        "Y": {
+          "metric": "Spearman",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.6365,
+          "fold_inductive_svd_test": 0.6353,
+          "delta_inductive_minus_transductive": -0.0013,
+          "abs_diff": 0.0013,
+          "paired_bootstrap_p_two_sided": 0.65187,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.1994,
+            "Pillar_MapLight_Phys_GBDT": 0.2849,
+            "Pillar_Smooth_Dense": 0.0,
+            "Pillar_Foundation_ResMLP": 0.1833,
+            "Pillar_CheMeleon_DMPNN": 0.3324
+          }
+        }
+      }
+    },
+    "tdc__CYP2C9_Veith": {
+      "tag": "tdc__CYP2C9_Veith",
+      "elapsed_sec": 456.0,
+      "targets": {
+        "Y": {
+          "metric": "AUPRC",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.8054,
+          "fold_inductive_svd_test": 0.8072,
+          "delta_inductive_minus_transductive": 0.0018,
+          "abs_diff": 0.0018,
+          "paired_bootstrap_p_two_sided": 0.04599,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.1376,
+            "Pillar_MapLight_Phys_GBDT": 0.359,
+            "Pillar_Smooth_Dense": 0.024,
+            "Pillar_Foundation_ResMLP": 0.1379,
+            "Pillar_CheMeleon_DMPNN": 0.3415
+          }
+        }
+      }
+    },
+    "tdc__CYP2D6_Veith": {
+      "tag": "tdc__CYP2D6_Veith",
+      "elapsed_sec": 423.3,
+      "targets": {
+        "Y": {
+          "metric": "AUPRC",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.7469,
+          "fold_inductive_svd_test": 0.7472,
+          "delta_inductive_minus_transductive": 0.0003,
+          "abs_diff": 0.0003,
+          "paired_bootstrap_p_two_sided": 0.79184,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.0969,
+            "Pillar_MapLight_Phys_GBDT": 0.2763,
+            "Pillar_Smooth_Dense": 0.1713,
+            "Pillar_Foundation_ResMLP": 0.1722,
+            "Pillar_CheMeleon_DMPNN": 0.2833
+          }
+        }
+      }
+    },
+    "tdc__CYP3A4_Veith": {
+      "tag": "tdc__CYP3A4_Veith",
+      "elapsed_sec": 479.5,
+      "targets": {
+        "Y": {
+          "metric": "AUPRC",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.8957,
+          "fold_inductive_svd_test": 0.8951,
+          "delta_inductive_minus_transductive": -0.0006,
+          "abs_diff": 0.0006,
+          "paired_bootstrap_p_two_sided": 0.13317,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.1016,
+            "Pillar_MapLight_Phys_GBDT": 0.3852,
+            "Pillar_Smooth_Dense": 0.0967,
+            "Pillar_Foundation_ResMLP": 0.1652,
+            "Pillar_CheMeleon_DMPNN": 0.2512
+          }
+        }
+      }
+    },
+    "tdc__CYP1A2_Veith": {
+      "tag": "tdc__CYP1A2_Veith",
+      "elapsed_sec": 480.7,
+      "targets": {
+        "Y": {
+          "metric": "AUPRC",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.9537,
+          "fold_inductive_svd_test": 0.9539,
+          "delta_inductive_minus_transductive": 0.0002,
+          "abs_diff": 0.0002,
+          "paired_bootstrap_p_two_sided": 0.30234,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.0764,
+            "Pillar_MapLight_Phys_GBDT": 0.2395,
+            "Pillar_Smooth_Dense": 0.125,
+            "Pillar_Foundation_ResMLP": 0.1903,
+            "Pillar_CheMeleon_DMPNN": 0.3688
+          }
+        }
+      }
+    },
+    "tdc__CYP2C19_Veith": {
+      "tag": "tdc__CYP2C19_Veith",
+      "elapsed_sec": 465.5,
+      "targets": {
+        "Y": {
+          "metric": "AUPRC",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.9026,
+          "fold_inductive_svd_test": 0.9023,
+          "delta_inductive_minus_transductive": -0.0003,
+          "abs_diff": 0.0003,
+          "paired_bootstrap_p_two_sided": 0.4887,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.0915,
+            "Pillar_MapLight_Phys_GBDT": 0.2373,
+            "Pillar_Smooth_Dense": 0.1256,
+            "Pillar_Foundation_ResMLP": 0.2435,
+            "Pillar_CheMeleon_DMPNN": 0.3021
+          }
+        }
+      }
+    },
+    "tdc__hERG_Karim": {
+      "tag": "tdc__hERG_Karim",
+      "elapsed_sec": 568.9,
+      "targets": {
+        "Y": {
+          "metric": "AUROC",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.8979,
+          "fold_inductive_svd_test": 0.8986,
+          "delta_inductive_minus_transductive": 0.0006,
+          "abs_diff": 0.0006,
+          "paired_bootstrap_p_two_sided": 0.07718,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.1059,
+            "Pillar_MapLight_Phys_GBDT": 0.3703,
+            "Pillar_Smooth_Dense": 0.1326,
+            "Pillar_Foundation_ResMLP": 0.2662,
+            "Pillar_CheMeleon_DMPNN": 0.1249
+          }
+        }
+      }
+    },
+    "openadmet__cyp_inhibition": {
+      "tag": "openadmet__cyp_inhibition",
+      "elapsed_sec": 1279.3,
+      "targets": {
+        "CYP1A2_pIC50_direct_inhibition": {
+          "metric": "MAE",
+          "higher_is_better": false,
+          "transductive_svd_test": 0.6696,
+          "fold_inductive_svd_test": 0.6687,
+          "delta_inductive_minus_transductive": 0.0008,
+          "abs_diff": 0.0008,
+          "paired_bootstrap_p_two_sided": 0.39672,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.0,
+            "Pillar_MapLight_Phys_GBDT": 0.3919,
+            "Pillar_Smooth_Dense": 0.0,
+            "Pillar_Foundation_ResMLP": 0.3333,
+            "Pillar_CheMeleon_DMPNN": 0.2748
+          }
+        },
+        "CYP2C9_pIC50_direct_inhibition": {
+          "metric": "MAE",
+          "higher_is_better": false,
+          "transductive_svd_test": 0.5643,
+          "fold_inductive_svd_test": 0.5657,
+          "delta_inductive_minus_transductive": -0.0014,
+          "abs_diff": 0.0014,
+          "paired_bootstrap_p_two_sided": 0.0004,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.082,
+            "Pillar_MapLight_Phys_GBDT": 0.2213,
+            "Pillar_Smooth_Dense": 0.0,
+            "Pillar_Foundation_ResMLP": 0.2808,
+            "Pillar_CheMeleon_DMPNN": 0.4159
+          }
+        },
+        "CYP2D6_pIC50_direct_inhibition": {
+          "metric": "MAE",
+          "higher_is_better": false,
+          "transductive_svd_test": 0.8192,
+          "fold_inductive_svd_test": 0.8189,
+          "delta_inductive_minus_transductive": 0.0003,
+          "abs_diff": 0.0003,
+          "paired_bootstrap_p_two_sided": 0.64027,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.021,
+            "Pillar_MapLight_Phys_GBDT": 0.1924,
+            "Pillar_Smooth_Dense": 0.0,
+            "Pillar_Foundation_ResMLP": 0.7866,
+            "Pillar_CheMeleon_DMPNN": 0.0
+          }
+        },
+        "CYP3A4_pIC50_direct_inhibition": {
+          "metric": "MAE",
+          "higher_is_better": false,
+          "transductive_svd_test": 0.6115,
+          "fold_inductive_svd_test": 0.6086,
+          "delta_inductive_minus_transductive": 0.0029,
+          "abs_diff": 0.0029,
+          "paired_bootstrap_p_two_sided": 0.0004,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": false,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.0891,
+            "Pillar_MapLight_Phys_GBDT": 0.3388,
+            "Pillar_Smooth_Dense": 0.0523,
+            "Pillar_Foundation_ResMLP": 0.3336,
+            "Pillar_CheMeleon_DMPNN": 0.1861
+          }
+        }
+      }
+    },
+    "openadmet__cyp_tdi": {
+      "tag": "openadmet__cyp_tdi",
+      "elapsed_sec": 316.6,
+      "targets": {
+        "CYP2D6_is_TDI": {
+          "metric": "MCC",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.2783,
+          "fold_inductive_svd_test": 0.2318,
+          "delta_inductive_minus_transductive": -0.0465,
+          "abs_diff": 0.0465,
+          "paired_bootstrap_p_two_sided": 0.30954,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.3436,
+            "Pillar_MapLight_Phys_GBDT": 0.3587,
+            "Pillar_Smooth_Dense": 0.0,
+            "Pillar_Foundation_ResMLP": 0.2622,
+            "Pillar_CheMeleon_DMPNN": 0.0355
+          }
+        },
+        "CYP3A4_is_TDI": {
+          "metric": "MCC",
+          "higher_is_better": true,
+          "transductive_svd_test": 0.3742,
+          "fold_inductive_svd_test": 0.3583,
+          "delta_inductive_minus_transductive": -0.0159,
+          "abs_diff": 0.0159,
+          "paired_bootstrap_p_two_sided": 0.24995,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": false,
+            "FM_Pure_MLP": false,
+            "CheMeleon_DMPNN_Pure": false
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.1724,
+            "Pillar_MapLight_Phys_GBDT": 0.2491,
+            "Pillar_Smooth_Dense": 0.2699,
+            "Pillar_Foundation_ResMLP": 0.1463,
+            "Pillar_CheMeleon_DMPNN": 0.1623
+          }
+        }
+      }
+    },
+    "openadmet__pxr_induction": {
+      "tag": "openadmet__pxr_induction",
+      "elapsed_sec": 342.8,
+      "targets": {
+        "pEC50": {
+          "metric": "MAE",
+          "higher_is_better": false,
+          "transductive_svd_test": 0.4729,
+          "fold_inductive_svd_test": 0.4723,
+          "delta_inductive_minus_transductive": 0.0006,
+          "abs_diff": 0.0006,
+          "paired_bootstrap_p_two_sided": 0.29194,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.0657,
+            "Pillar_MapLight_Phys_GBDT": 0.2287,
+            "Pillar_Smooth_Dense": 0.0826,
+            "Pillar_Foundation_ResMLP": 0.3228,
+            "Pillar_CheMeleon_DMPNN": 0.3002
+          }
+        }
+      }
+    },
+    "openadmet__expansionrx": {
+      "tag": "openadmet__expansionrx",
+      "elapsed_sec": 1701.4,
+      "targets": {
+        "LogD": {
+          "metric": "MAE",
+          "higher_is_better": false,
+          "transductive_svd_test": 0.4617,
+          "fold_inductive_svd_test": 0.4645,
+          "delta_inductive_minus_transductive": -0.0028,
+          "abs_diff": 0.0028,
+          "paired_bootstrap_p_two_sided": 0.0004,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.0518,
+            "Pillar_MapLight_Phys_GBDT": 0.3066,
+            "Pillar_Smooth_Dense": 0.0,
+            "Pillar_Foundation_ResMLP": 0.5237,
+            "Pillar_CheMeleon_DMPNN": 0.118
+          }
+        },
+        "KSOL": {
+          "metric": "MAE",
+          "higher_is_better": false,
+          "transductive_svd_test": 0.3866,
+          "fold_inductive_svd_test": 0.3859,
+          "delta_inductive_minus_transductive": 0.0007,
+          "abs_diff": 0.0007,
+          "paired_bootstrap_p_two_sided": 0.0004,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.0451,
+            "Pillar_MapLight_Phys_GBDT": 0.0749,
+            "Pillar_Smooth_Dense": 0.0,
+            "Pillar_Foundation_ResMLP": 0.5858,
+            "Pillar_CheMeleon_DMPNN": 0.2942
+          }
+        },
+        "HLM CLint": {
+          "metric": "MAE",
+          "higher_is_better": false,
+          "transductive_svd_test": 0.2887,
+          "fold_inductive_svd_test": 0.2897,
+          "delta_inductive_minus_transductive": -0.001,
+          "abs_diff": 0.001,
+          "paired_bootstrap_p_two_sided": 0.04679,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.1355,
+            "Pillar_MapLight_Phys_GBDT": 0.2856,
+            "Pillar_Smooth_Dense": 0.0,
+            "Pillar_Foundation_ResMLP": 0.4388,
+            "Pillar_CheMeleon_DMPNN": 0.1401
+          }
+        },
+        "MLM CLint": {
+          "metric": "MAE",
+          "higher_is_better": false,
+          "transductive_svd_test": 0.3555,
+          "fold_inductive_svd_test": 0.3546,
+          "delta_inductive_minus_transductive": 0.0009,
+          "abs_diff": 0.0009,
+          "paired_bootstrap_p_two_sided": 0.0004,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.1361,
+            "Pillar_MapLight_Phys_GBDT": 0.1999,
+            "Pillar_Smooth_Dense": 0.0,
+            "Pillar_Foundation_ResMLP": 0.4407,
+            "Pillar_CheMeleon_DMPNN": 0.2233
+          }
+        },
+        "Caco-2 Permeability Papp A>B": {
+          "metric": "MAE",
+          "higher_is_better": false,
+          "transductive_svd_test": 0.2749,
+          "fold_inductive_svd_test": 0.2745,
+          "delta_inductive_minus_transductive": 0.0004,
+          "abs_diff": 0.0004,
+          "paired_bootstrap_p_two_sided": 0.0012,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.0974,
+            "Pillar_MapLight_Phys_GBDT": 0.0942,
+            "Pillar_Smooth_Dense": 0.0,
+            "Pillar_Foundation_ResMLP": 0.6097,
+            "Pillar_CheMeleon_DMPNN": 0.1987
+          }
+        },
+        "Caco-2 Permeability Efflux": {
+          "metric": "MAE",
+          "higher_is_better": false,
+          "transductive_svd_test": 0.365,
+          "fold_inductive_svd_test": 0.3641,
+          "delta_inductive_minus_transductive": 0.0009,
+          "abs_diff": 0.0009,
+          "paired_bootstrap_p_two_sided": 0.0004,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": false,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.0906,
+            "Pillar_MapLight_Phys_GBDT": 0.1819,
+            "Pillar_Smooth_Dense": 0.0,
+            "Pillar_Foundation_ResMLP": 0.5173,
+            "Pillar_CheMeleon_DMPNN": 0.2102
+          }
+        },
+        "MPPB": {
+          "metric": "MAE",
+          "higher_is_better": false,
+          "transductive_svd_test": 0.2535,
+          "fold_inductive_svd_test": 0.2527,
+          "delta_inductive_minus_transductive": 0.0008,
+          "abs_diff": 0.0008,
+          "paired_bootstrap_p_two_sided": 0.0004,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": false,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": true,
+            "CheMeleon_DMPNN_Pure": false
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.0626,
+            "Pillar_MapLight_Phys_GBDT": 0.0976,
+            "Pillar_Smooth_Dense": 0.0,
+            "Pillar_Foundation_ResMLP": 0.5507,
+            "Pillar_CheMeleon_DMPNN": 0.2891
+          }
+        },
+        "MBPB": {
+          "metric": "MAE",
+          "higher_is_better": false,
+          "transductive_svd_test": 0.1859,
+          "fold_inductive_svd_test": 0.1831,
+          "delta_inductive_minus_transductive": 0.0028,
+          "abs_diff": 0.0028,
+          "paired_bootstrap_p_two_sided": 0.0004,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": false,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.094,
+            "Pillar_MapLight_Phys_GBDT": 0.1562,
+            "Pillar_Smooth_Dense": 0.107,
+            "Pillar_Foundation_ResMLP": 0.418,
+            "Pillar_CheMeleon_DMPNN": 0.2248
+          }
+        },
+        "MGMB": {
+          "metric": "MAE",
+          "higher_is_better": false,
+          "transductive_svd_test": 0.1928,
+          "fold_inductive_svd_test": 0.1912,
+          "delta_inductive_minus_transductive": 0.0016,
+          "abs_diff": 0.0016,
+          "paired_bootstrap_p_two_sided": 0.0004,
+          "wins_vs_baselines_inductive": {
+            "Morgan_LGBM": true,
+            "MapLight_GBDT": true,
+            "FM_Pure_MLP": false,
+            "CheMeleon_DMPNN_Pure": true
+          },
+          "meta_weights_inductive": {
+            "Pillar_Physics_QM_Dock": 0.1318,
+            "Pillar_MapLight_Phys_GBDT": 0.0858,
+            "Pillar_Smooth_Dense": 0.0566,
+            "Pillar_Foundation_ResMLP": 0.4415,
+            "Pillar_CheMeleon_DMPNN": 0.2842
+          }
+        }
+      }
+    }
+  }
+}

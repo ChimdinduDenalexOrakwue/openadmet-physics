@@ -7,8 +7,8 @@ Quantifies first-principles biophysical drivers across real OpenADMET & TDC data
   3. CYP Heme-Fe Type-II unhindered N-heterocycle ligation & 3D Vina Fe-N distance vs CYP inhibition
   4. GFN2-xTB quantum electrophilicity (omega), HOMO/LUMO & condensed Fukui f(+)/f(-)/f(0)
      vs CYP TDI, DILI, and Metabolic Clearance
-  5. Cryo-EM hERG (PDB 7CN1) Tyr652/Phe656 & CYP (4D6Z/4WNU/1R9O/2HI4) / PXR (1M13) 3D docking
-     enrichment analysis (Mann-Whitney U / Spearman p-values & AUROC of pure physics signals!).
+  5. Cryo-EM hERG (PDB 7CN1) Tyr652/Phe656 & X-ray CYP (4D6Z/4WNU/1R9O/2HI4) / PXR (1M13) 3D docking
+     enrichment analysis (two-sided Mann-Whitney U / Spearman p-values via SciPy defaults, asymptotic/approximate under ties).
 """
 from __future__ import annotations
 
