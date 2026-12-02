@@ -322,7 +322,34 @@ def check_live_benchmark_recomputation(ci_mode: bool = False):
             assert abs(round(live_mae, 4) - rec["test_mae"]) <= 1e-4
             maes.append(live_mae)
         assert abs(round(float(np.mean(maes)), 4) - fl["macro_summary"]["OpenADMET_PhysNet_Full"]["macro_mae"]) <= 1e-4
+        hill_params_p = RES / "fold_local_hill_params.json"
+        if hill_params_p.exists():
+            hp = json.loads(hill_params_p.read_text())
+            assert hp["fold_local_hill_parameters"] == fl["fold_local_hill_parameters"]
+            assert sum(len(v) for v in hp["fold_local_hill_parameters"].values()) == 20
         extra_verified.append("4/4 fold-local Hill+SVD CYP")
+
+    fi_p = RES / "fold_inductive_svd_sensitivity.json"
+    if fi_p.exists():
+        fi = json.loads(fi_p.read_text())
+        assert fi.get("median_direction_normalized_delta") == 0.0003
+        assert fi.get("median_raw_signed_delta_inductive_minus_transductive") == -0.0007
+        extra_verified.append("29-ep fold-inductive JSON")
+
+    tdc5_p = RES / "tdc_5seed_results.json"
+    if tdc5_p.exists():
+        tdc5 = json.loads(tdc5_p.read_text())
+        assert tdc5["official_unmodified"]["hERG"]["exact_std_4dec"] == 0.0113
+        assert tdc5["official_unmodified"]["CYP2D6_Substrate_CarbonMangels"]["exact_std_4dec"] == 0.013
+        extra_verified.append("TDC 5-seed SDs")
+
+    prov_p = RES / "herg_clean_trva_fitted_row_ids.json"
+    if prov_p.exists():
+        prov = json.loads(prov_p.read_text())
+        assert prov["train_val_overlap_audit"]["raw_undesalted_first_block_inchikey_overlap"] == "6/523"
+        assert prov["train_val_overlap_audit"]["three_key_union_overlap"] == "7/523"
+        assert len(prov["per_seed_provenance"]) == 5
+        extra_verified.append("hERG tr+va provenance")
 
     extra_msg = (" + " + " + ".join(extra_verified)) if extra_verified else ""
     post_mae = summary["benchmarks"]["openadmet__cyp_inhibition"]["macro_summary"]["OpenADMET_PhysNet_Full"]["macro_mae"]

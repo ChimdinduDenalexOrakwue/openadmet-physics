@@ -1,0 +1,1381 @@
+#!/usr/bin/env python3
+"""Strictly Fold-Local Hill & Fold-Inductive SVD Sensitivity Training & Replay Driver.
+
+Refits all potentially transductive components strictly inside each Bemis-Murcko
+scaffold training fold (`folds != k`; zero validation or test structure/label peeking):
+
+  Part A (`--part hill_gpu`, `--part hill_local_stack`):
+    Full 5-pillar `openadmet__cyp_inhibition` (4 isoforms) where inside EACH fold k in {0..4}:
+      1. The 3-parameter Hill isotherm (b_k, delta_k, slope_k) is fitted STRICTLY on
+         overlapping DRC rows in `folds != k` (zero validation fold k DRC labels used).
+      2. Missing single-conc entries in train (`folds != k`) and val (`folds == k`) are
+         imputed using fold-k-external parameters (b_k, delta_k, slope_k), recording all
+         20 per-fold fits in `results/fold_local_hill_params.json`.
+      3. Compact 288-d TruncatedSVD (128+96+64) and fingerprint frequency mask `keep_fp`
+         are fitted STRICTLY on `folds != k` molecular structures (zero valid/test peeking).
+      4. All 5 pillars (GPU FM ResMLP, GPU CheMeleon D-MPNN, local GBDTs & dense learners)
+         are re-trained end-to-end and stacked via OOF simplex on the untouched 750-mol test set.
+
+  Part B (`--part svd_all`):
+    Strictly fold-inductive TruncatedSVD (128+96+64) + fold-local `keep_fp` sensitivity
+    across ALL 17 benchmark suites (29 endpoints), re-training all SVD-dependent tabular
+    learners (`p_cb`, `p_lgb`, `p_xgb`, `p_lin`, `p_et`, `rbf`) strictly inside each fold k
+    on `folds != k`, archiving all 29 `fold_inductive__<tag>__<safe_col>.npz` files, and
+    writing `results/fold_inductive_svd_sensitivity.json` (reporting both direction-normalized
+    and raw signed deltas).
+
+  Part C (`--part replay`):
+    Zero-training standalone replay verifying directly from archived `.npz` arrays and JSONs:
+      - All 20 per-fold Hill fit records (`fold_local_hill_params.json`) match
+        `openadmet__cyp_inhibition_fold_local_inductive.json`.
+      - All 4 fold-local Hill + fold-inductive SVD CYP `.npz` files reproduce Macro MAE
+        `0.6655`, `MA-ST-RAE 0.5666`, Macro Spearman `0.7419`, and Macro R^2 `0.5647`.
+      - All 29 fold-inductive SVD `.npz` archives reproduce all 29/29 metrics, direction-
+        normalized median `+0.0003`, raw signed median `-0.0007`, and `17/29` inductive >=
+        transductive.
+
+Usage:
+  # Replay archived predictions (no training data or GPU needed):
+  python scripts/run_fold_local_inductive_sensitivity.py --part replay \\
+      --preds-dir results/preds --inductive-dir release_assets --results-dir results
+
+  # Full end-to-end retraining (requires curated parquets + fm_cache embeddings):
+  python scripts/run_fold_local_inductive_sensitivity.py --part hill_gpu
+  python scripts/run_fold_local_inductive_sensitivity.py --part hill_local_stack
+  python scripts/run_fold_local_inductive_sensitivity.py --part svd_all
+"""
+from __future__ import annotations
+
+import argparse
+import gc
+import json
+import os
+import sys
+import time
+import warnings
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+warnings.filterwarnings("ignore")
+
+DEFAULT_ROOT = Path(__file__).resolve().parents[1]
+
+CONC_M = 49.5049505e-6
+PC = 4.305351369446624
+ASSAY_FLOOR_PIC50 = 2.15
+
+
+def _import_pkg_modules(root: Path):
+    """Import internal package modules seamlessly across installed package or workspace checkout."""
+    for p in (root / "src", root):
+        sp = str(p)
+        if p.exists() and sp not in sys.path:
+            sys.path.insert(0, sp)
+    try:
+        from openadmet_physics import (
+            curate_datasets,
+            featurizers,
+            gpu_foundation_dmpnn,
+            metrics_and_stats,
+            train_local_gbdt_and_stack,
+        )
+        return curate_datasets, featurizers, gpu_foundation_dmpnn, metrics_and_stats, train_local_gbdt_and_stack
+    except ImportError:
+        from src import (
+            curate_datasets,
+            featurizers,
+            gpu_foundation_dmpnn,
+            metrics_and_stats,
+            train_local_gbdt_and_stack,
+        )
+        return curate_datasets, featurizers, gpu_foundation_dmpnn, metrics_and_stats, train_local_gbdt_and_stack
+
+
+def pred_hill(params, l2fc):
+    import numpy as np
+
+    b, delta, slope = params
+    frac_inh = np.clip(1.0 - 2.0 ** (slope * (l2fc - b)), 0.004, 0.996)
+    return np.clip(PC + np.log10(frac_inh / (1.0 - frac_inh)) + delta, ASSAY_FLOOR_PIC50, 7.0)
+
+
+def build_fold_local_hill_targets(root: Path):
+    """Fit 3-parameter Hill isotherms strictly inside each training fold (folds != k)."""
+    import numpy as np
+    import pandas as pd
+    from scipy.optimize import minimize
+
+    curate_datasets, _, _, _, _ = _import_pkg_modules(root)
+    canonicalize_smiles = curate_datasets.canonicalize_smiles
+
+    cur_dir = root / "data" / "curated"
+    raw_dir = root / "data" / "raw" / "openadmet"
+
+    tr_drc = pd.read_parquet(cur_dir / "openadmet" / "cyp_inhibition_train_drc_only.parquet")
+    folds = np.load(cur_dir / "folds" / "openadmet__cyp_inhibition_folds.npy")
+    sc = pd.read_csv(raw_dir / "cyp_single_conc_train.csv")
+    sc["can_smiles"] = [canonicalize_smiles(s)[0] for s in sc["SMILES"]]
+    sc = sc[sc["can_smiles"].notna()].copy()
+
+    isos = ["CYP1A2", "CYP2C9", "CYP2D6", "CYP3A4"]
+    targets = [f"{e}_pIC50_direct_inhibition" for e in isos]
+    std_cols = [f"{e}_pIC50_direct_inhibition_std" for e in isos]
+
+    sc_by_enz = {}
+    for enz in isos:
+        sc_by_enz[enz] = (
+            sc[sc["enzyme"] == enz]
+            .groupby("can_smiles", as_index=False)
+            .agg({"log2fc_estimate": "median", "log2fc_fdr": "min"})
+        )
+
+    n_tr = len(tr_drc)
+    fold_Y = {}
+    fold_W = {}
+    hill_audit = {enz: [] for enz in isos}
+    Y_oof_ext = np.full((n_tr, 4), np.nan, dtype=np.float64)
+
+    for k in range(5):
+        Yk = np.full((n_tr, 4), np.nan, dtype=np.float64)
+        Wk = np.ones((n_tr, 4), dtype=np.float64)
+        tr_mask_k = folds != k
+        va_mask_k = folds == k
+
+        for j, (enz, col, scol) in enumerate(zip(isos, targets, std_cols)):
+            sub = sc_by_enz[enz]
+            tr_sub_df = tr_drc.loc[tr_mask_k, ["can_smiles", col]].dropna()
+            m = tr_sub_df.merge(sub, on="can_smiles")
+            l2_fit = m["log2fc_estimate"].values.astype(float)
+            y_fit = m[col].values.astype(float)
+            res = minimize(
+                lambda p: float(np.mean(np.abs(y_fit - pred_hill(p, l2_fit)))),
+                x0=np.array([0.0, 0.0, 1.0]),
+                bounds=[(-0.5, 0.8), (-1.5, 1.5), (0.4, 2.0)],
+                method="L-BFGS-B",
+            )
+            fit_mae = float(np.mean(np.abs(y_fit - pred_hill(res.x, l2_fit))))
+            hill_audit[enz].append(
+                {
+                    "fold": k,
+                    "n_fit_drc": int(len(m)),
+                    "params_b_delta_slope": [round(float(x), 4) for x in res.x],
+                    "train_fold_fit_mae": round(fit_mae, 4),
+                }
+            )
+
+            sc_vals = pred_hill(res.x, sub["log2fc_estimate"].values.astype(float))
+            is_inact = (sub["log2fc_fdr"].values > 0.05) | (sub["log2fc_estimate"].values >= -0.15)
+            sc_vals = np.where(is_inact, ASSAY_FLOOR_PIC50, sc_vals)
+            sc_map = dict(zip(sub["can_smiles"].tolist(), sc_vals.tolist()))
+
+            y_raw = tr_drc[col].values.astype(np.float64).copy()
+            s_raw = (
+                tr_drc[scol].values.astype(np.float64).copy()
+                if scol in tr_drc.columns
+                else np.full(n_tr, np.nan)
+            )
+            smis = tr_drc["can_smiles"].tolist()
+            for i in range(n_tr):
+                if not np.isfinite(y_raw[i]) and smis[i] in sc_map:
+                    y_raw[i] = sc_map[smis[i]]
+                    s_raw[i] = 0.55
+            w_col = np.ones(n_tr, dtype=np.float64)
+            ok_s = np.isfinite(s_raw) & (s_raw > 0)
+            w_col[ok_s] = np.clip(1.0 / (1.0 + (s_raw[ok_s] / 0.35) ** 2), 0.25, 1.0)
+            Yk[:, j] = y_raw
+            Wk[:, j] = w_col
+            Y_oof_ext[va_mask_k, j] = y_raw[va_mask_k]
+
+        fold_Y[k] = Yk.astype(np.float32)
+        fold_W[k] = Wk.astype(np.float32)
+
+    return tr_drc, folds, fold_Y, fold_W, Y_oof_ext, hill_audit
+
+
+def fit_fold_svd(E_cm, E_mf, E_cb, tr_idx_f, va_idx_f, te_idx):
+    """Fit TruncatedSVD (128+96+64=288d) STRICTLY on training fold indices `tr_idx_f`."""
+    import numpy as np
+    from sklearn.decomposition import TruncatedSVD
+
+    z_tr_list, z_va_list, z_te_list = [], [], []
+    for arr, n_comp in [(E_cm, 128), (E_mf, 96), (E_cb, 64)]:
+        A_tr = arr[tr_idx_f]
+        mu = A_tr.mean(axis=0, keepdims=True)
+        nc = min(n_comp, A_tr.shape[0] - 1, A_tr.shape[1] - 1)
+        svd = TruncatedSVD(n_components=nc, random_state=42)
+        z_tr_list.append(svd.fit_transform(A_tr - mu).astype(np.float32))
+        z_va_list.append(svd.transform(arr[va_idx_f] - mu).astype(np.float32))
+        z_te_list.append(svd.transform(arr[te_idx] - mu).astype(np.float32))
+    return np.hstack(z_tr_list), np.hstack(z_va_list), np.hstack(z_te_list)
+
+
+def run_hill_gpu(root: Path, cache_hill: Path):
+    os.environ["OMP_NUM_THREADS"] = "1"
+    os.environ["OPENBLAS_NUM_THREADS"] = "1"
+    os.environ["MKL_NUM_THREADS"] = "1"
+    os.environ["TOKENIZERS_PARALLELISM"] = "false"
+
+    import numpy as np
+    import pandas as pd
+    import torch
+    from chemprop import featurizers as cp_feat
+    from chemprop.data import BatchMolGraph
+    from rdkit import Chem, RDLogger
+    from sklearn.preprocessing import RobustScaler
+
+    _, _, gfd, _, _ = _import_pkg_modules(root)
+    RDLogger.DisableLog("rdApp.*")
+
+    cur_dir = root / "data" / "curated"
+    feat_dir = root / "data" / "features"
+    fm_cache = root / "scratch" / "fm_cache"
+    cache_hill.mkdir(parents=True, exist_ok=True)
+
+    print(f"[FOLD-LOCAL HILL GPU] device={gfd.DEVICE}", flush=True)
+    tr_drc, folds, fold_Y, fold_W, Y_oof_ext, hill_audit = build_fold_local_hill_targets(root)
+    (cache_hill / "fold_local_hill_audit.json").write_text(json.dumps(hill_audit, indent=2) + "\n")
+    np.save(cache_hill / "Y_oof_ext.npy", Y_oof_ext)
+    te_df = pd.read_parquet(cur_dir / "openadmet" / "cyp_inhibition_test.parquet")
+
+    master_df = pd.read_parquet(cur_dir / "master_molecules.parquet")
+    phys_df = pd.read_parquet(feat_dir / "master_physics_3d.parquet")
+    all_smis = master_df["can_smiles"].tolist()
+    smi_to_idx = {s: i for i, s in enumerate(all_smis)}
+    phys_cols = [c for c in phys_df.columns if c not in ("mol_id", "can_smiles", "_valid")]
+    phys_aligned = master_df[["can_smiles"]].merge(
+        phys_df[["can_smiles"] + phys_cols], on="can_smiles", how="left"
+    )
+    X_PHYS_ALL = gfd.sanitize(phys_aligned[phys_cols].values)
+
+    E_FM_ALL = np.hstack(
+        [
+            np.load(fm_cache / "emb_chemeleon.npy").astype(np.float32),
+            np.load(fm_cache / "emb_molformer.npy").astype(np.float32),
+            np.load(fm_cache / "emb_chemberta.npy").astype(np.float32),
+        ]
+    ).astype(np.float32)
+
+    tr_idx = np.array([smi_to_idx[s] for s in tr_drc["can_smiles"].tolist()], dtype=int)
+    te_idx = np.array([smi_to_idx[s] for s in te_df["can_smiles"].tolist()], dtype=int)
+    n_tr, n_te, n_tasks = len(tr_idx), len(te_idx), 4
+
+    def train_fm_fold_local(X_tr_raw, X_te_raw):
+        oof = np.full((n_tr, n_tasks), np.nan, dtype=np.float32)
+        test_preds = np.zeros((n_te, n_tasks), dtype=np.float32)
+        epochs, bs = 32, 256
+        for fold in range(5):
+            Y_tr = fold_Y[fold]
+            W_tr = fold_W[fold]
+            va_mask = folds == fold
+            tr_pos = np.where(~va_mask)[0]
+            va_pos = np.where(va_mask)[0]
+
+            y_mu = np.zeros(n_tasks, dtype=np.float32)
+            y_sd = np.ones(n_tasks, dtype=np.float32)
+            for j in range(n_tasks):
+                v = Y_tr[tr_pos, j]
+                v = v[np.isfinite(v)]
+                y_mu[j] = float(v.mean())
+                y_sd[j] = max(float(v.std()), 1e-4)
+            Y_tr_s = (Y_tr - y_mu) / y_sd
+
+            mu_x = X_tr_raw[tr_pos].mean(axis=0, keepdims=True)
+            sd_x = np.maximum(X_tr_raw[tr_pos].std(axis=0, keepdims=True), 1e-4)
+            Xtr_t = torch.tensor(np.clip((X_tr_raw[tr_pos] - mu_x) / sd_x, -6.0, 6.0), device=gfd.DEVICE)
+            Xva_t = torch.tensor(np.clip((X_tr_raw[va_pos] - mu_x) / sd_x, -6.0, 6.0), device=gfd.DEVICE)
+            Xte_t = torch.tensor(np.clip((X_te_raw - mu_x) / sd_x, -6.0, 6.0), device=gfd.DEVICE)
+            Ytr_t = torch.tensor(Y_tr_s[tr_pos], device=gfd.DEVICE)
+            Wtr_t = torch.tensor(W_tr[tr_pos], device=gfd.DEVICE)
+            y_sd_t = torch.tensor(y_sd, device=gfd.DEVICE)
+            y_mu_t = torch.tensor(y_mu, device=gfd.DEVICE)
+
+            fold_va_ens = np.zeros((len(va_pos), n_tasks), dtype=np.float32)
+            fold_te_ens = np.zeros((n_te, n_tasks), dtype=np.float32)
+            for sd_i in range(2):
+                torch.manual_seed(2024 + fold * 10 + sd_i)
+                model = gfd.ResidualFMMLP(X_tr_raw.shape[1], n_tasks, hidden=640, dropout=0.28).to(gfd.DEVICE)
+                opt = torch.optim.AdamW(model.parameters(), lr=8e-4, weight_decay=3e-3)
+                sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs, eta_min=1e-5)
+                best_sc, best_va, best_te = -1e9, None, None
+                rng = np.random.default_rng(300 + fold * 10 + sd_i)
+                for ep in range(epochs):
+                    model.train()
+                    order = rng.permutation(len(tr_pos))
+                    for i in range(0, len(order), bs):
+                        idx = order[i : i + bs]
+                        opt.zero_grad(set_to_none=True)
+                        loss = gfd.masked_loss(model(Xtr_t[idx]), Ytr_t[idx], Wtr_t[idx], "regression")
+                        loss.backward()
+                        torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
+                        opt.step()
+                    sched.step()
+                    if (ep + 1) % 3 == 0 or ep >= epochs - 5:
+                        model.eval()
+                        with torch.no_grad():
+                            vp = (model(Xva_t) * y_sd_t + y_mu_t).cpu().numpy()
+                        sc = float(
+                            np.mean(
+                                [
+                                    gfd.score_metric(Y_tr[va_pos, j], vp[:, j], "regression", "MAE")
+                                    for j in range(n_tasks)
+                                ]
+                            )
+                        )
+                        if sc > best_sc:
+                            best_sc, best_va = sc, vp
+                            with torch.no_grad():
+                                best_te = (model(Xte_t) * y_sd_t + y_mu_t).cpu().numpy()
+                fold_va_ens += best_va / 2.0
+                fold_te_ens += best_te / 2.0
+                del model
+            oof[va_pos] = fold_va_ens
+            test_preds += fold_te_ens / 5.0
+            del Xtr_t, Xva_t, Xte_t
+            gfd.sync_and_clear()
+        return oof, test_preds
+
+    t0 = time.time()
+    for mtag, Xtr, Xte in [
+        ("fm_pure_mlp", E_FM_ALL[tr_idx], E_FM_ALL[te_idx]),
+        (
+            "fm_phys_mlp",
+            np.hstack([E_FM_ALL[tr_idx], X_PHYS_ALL[tr_idx]]),
+            np.hstack([E_FM_ALL[te_idx], X_PHYS_ALL[te_idx]]),
+        ),
+    ]:
+        oof, te_p = train_fm_fold_local(Xtr, Xte)
+        np.save(cache_hill / f"{mtag}__oof.npy", oof)
+        np.save(cache_hill / f"{mtag}__test.npy", te_p)
+        print(f"  [HILL GPU {mtag}] done ({time.time() - t0:.1f}s)", flush=True)
+
+    del E_FM_ALL
+    gc.collect()
+    gfd.sync_and_clear()
+
+    ckpt = torch.load(fm_cache / "chemeleon_mp.pt", map_location="cpu", weights_only=True)
+    chemeleon_hp, chemeleon_sd = ckpt["hyper_parameters"], ckpt["state_dict"]
+    featurizer = cp_feat.SimpleMoleculeMolGraphFeaturizer()
+    uniq_idx = sorted(set(tr_idx.tolist()) | set(te_idx.tolist()))
+    idx_to_pos = {u: i for i, u in enumerate(uniq_idx)}
+    mgraphs_sub = [featurizer(Chem.MolFromSmiles(all_smis[u])) for u in uniq_idx]
+    tr_sub = [mgraphs_sub[idx_to_pos[u]] for u in tr_idx]
+    te_sub = [mgraphs_sub[idx_to_pos[u]] for u in te_idx]
+    X_PHYS_TR = X_PHYS_ALL[tr_idx]
+    X_PHYS_TE = X_PHYS_ALL[te_idx]
+    use_amp = gfd.DEVICE.type in ("cuda", "mps")
+
+    for mtag, use_phys in [("dmpnn_pure", False), ("dmpnn_phys", True)]:
+        t1 = time.time()
+        oof = np.full((n_tr, n_tasks), np.nan, dtype=np.float32)
+        test_preds = np.zeros((n_te, n_tasks), dtype=np.float32)
+        epochs, bs = 8, 256
+        for fold in range(5):
+            Y_tr = fold_Y[fold]
+            W_tr = fold_W[fold]
+            va_mask = folds == fold
+            tr_pos = np.where(~va_mask)[0]
+            va_pos = np.where(va_mask)[0]
+
+            y_mu = np.zeros(n_tasks, dtype=np.float32)
+            y_sd = np.ones(n_tasks, dtype=np.float32)
+            for j in range(n_tasks):
+                v = Y_tr[tr_pos, j]
+                v = v[np.isfinite(v)]
+                y_mu[j] = float(v.mean())
+                y_sd[j] = max(float(v.std()), 1e-4)
+            Y_tr_s = (Y_tr - y_mu) / y_sd
+            y_sd_t = torch.tensor(y_sd, device=gfd.DEVICE)
+            y_mu_t = torch.tensor(y_mu, device=gfd.DEVICE)
+
+            if use_phys:
+                sc = RobustScaler()
+                Xp_tr = np.clip(sc.fit_transform(X_PHYS_TR[tr_pos]), -6.0, 6.0).astype(np.float32)
+                Xp_va = np.clip(sc.transform(X_PHYS_TR[va_pos]), -6.0, 6.0).astype(np.float32)
+                Xp_te = np.clip(sc.transform(X_PHYS_TE), -6.0, 6.0).astype(np.float32)
+                extra_dim = Xp_tr.shape[1]
+            else:
+                Xp_tr = Xp_va = Xp_te = None
+                extra_dim = 0
+
+            torch.manual_seed(42 + fold)
+            model = gfd.CheMeleonFineTuneNet(
+                chemeleon_hp, chemeleon_sd, n_tasks, extra_dim=extra_dim, dropout=0.22
+            ).to(gfd.DEVICE)
+            opt = torch.optim.AdamW(
+                [
+                    {"params": model.mp.parameters(), "lr": 1.8e-4, "weight_decay": 1e-4},
+                    {
+                        "params": [p for n, p in model.named_parameters() if not n.startswith("mp.")],
+                        "lr": 1.2e-3,
+                        "weight_decay": 1e-4,
+                    },
+                ]
+            )
+            sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs, eta_min=1e-5)
+            best_sc, best_va, best_state = -1e9, None, None
+            rng = np.random.default_rng(100 + fold)
+
+            for ep in range(epochs):
+                model.train()
+                order = rng.permutation(len(tr_pos))
+                for i in range(0, len(order), bs):
+                    b_loc = order[i : i + bs]
+                    b_orig = tr_pos[b_loc]
+                    bmg = BatchMolGraph([tr_sub[k] for k in b_orig])
+                    bmg.to(device=gfd.DEVICE)
+                    yb = torch.tensor(Y_tr_s[b_orig], device=gfd.DEVICE)
+                    wb = torch.tensor(W_tr[b_orig], device=gfd.DEVICE)
+                    xb = torch.tensor(Xp_tr[b_loc], device=gfd.DEVICE) if use_phys else None
+                    opt.zero_grad(set_to_none=True)
+                    with torch.amp.autocast(gfd.DEVICE.type, dtype=torch.float16, enabled=use_amp):
+                        logits = model(bmg, xb)
+                    loss = gfd.masked_loss(logits.float(), yb, wb, "regression")
+                    loss.backward()
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
+                    opt.step()
+                sched.step()
+                if ep >= 2 and ((ep + 1) % 2 == 0 or ep >= epochs - 3):
+                    model.eval()
+                    va_ps = []
+                    with torch.no_grad():
+                        for i in range(0, len(va_pos), 256):
+                            b_orig = va_pos[i : i + 256]
+                            bmg = BatchMolGraph([tr_sub[k] for k in b_orig])
+                            bmg.to(device=gfd.DEVICE)
+                            xb = torch.tensor(Xp_va[i : i + 256], device=gfd.DEVICE) if use_phys else None
+                            with torch.amp.autocast(gfd.DEVICE.type, dtype=torch.float16, enabled=use_amp):
+                                out = model(bmg, xb)
+                            va_ps.append((out.float() * y_sd_t + y_mu_t).cpu().numpy())
+                    vp = np.vstack(va_ps)
+                    sc_v = float(
+                        np.mean(
+                            [
+                                gfd.score_metric(Y_tr[va_pos, j], vp[:, j], "regression", "MAE")
+                                for j in range(n_tasks)
+                            ]
+                        )
+                    )
+                    if sc_v > best_sc:
+                        best_sc, best_va = sc_v, vp
+                        best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+
+            oof[va_pos] = best_va
+            model.load_state_dict({k: v.to(gfd.DEVICE) for k, v in best_state.items()})
+            model.eval()
+            te_ps = []
+            with torch.no_grad():
+                for i in range(0, n_te, 256):
+                    bmg = BatchMolGraph(te_sub[i : i + 256])
+                    bmg.to(device=gfd.DEVICE)
+                    xb = torch.tensor(Xp_te[i : i + 256], device=gfd.DEVICE) if use_phys else None
+                    with torch.amp.autocast(gfd.DEVICE.type, dtype=torch.float16, enabled=use_amp):
+                        out = model(bmg, xb)
+                    te_ps.append((out.float() * y_sd_t + y_mu_t).cpu().numpy())
+            test_preds += np.vstack(te_ps) / 5.0
+            del model, best_state
+            gfd.sync_and_clear()
+        np.save(cache_hill / f"{mtag}__oof.npy", oof)
+        np.save(cache_hill / f"{mtag}__test.npy", test_preds)
+        print(f"  [HILL GPU {mtag}] done ({time.time() - t1:.1f}s)", flush=True)
+    print(f"[FOLD-LOCAL HILL GPU DONE] total={time.time() - t0:.1f}s", flush=True)
+
+
+def fit_single_fold_tab(model_kind, Xtr_f, ytr_f, wtr_f, Xva_f, yva_f, Xte_f, task, n_tr_eff, fold, n_threads=4):
+    import lightgbm as lgb
+    import numpy as np
+    import xgboost as xgb
+    from catboost import CatBoostClassifier, CatBoostRegressor
+    from sklearn.ensemble import ExtraTreesClassifier, ExtraTreesRegressor
+    from sklearn.linear_model import LogisticRegression, Ridge
+    from sklearn.preprocessing import RobustScaler
+    from sklearn.svm import SVC, SVR
+
+    is_small = n_tr_eff < 1600
+    if model_kind == "lgbm":
+        params = dict(
+            n_estimators=850 if not is_small else 600,
+            learning_rate=0.035 if not is_small else 0.025,
+            num_leaves=31 if not is_small else 15,
+            max_depth=7 if not is_small else 5,
+            max_bin=127,
+            min_child_samples=25 if not is_small else 12,
+            subsample=0.8,
+            subsample_freq=1,
+            colsample_bytree=0.25 if Xtr_f.shape[1] > 1000 else 0.65,
+            reg_alpha=0.5,
+            reg_lambda=2.0,
+            n_jobs=n_threads,
+            random_state=42 + fold,
+            verbose=-1,
+        )
+        if task == "classification":
+            m = lgb.LGBMClassifier(**params)
+            m.fit(
+                Xtr_f,
+                ytr_f.astype(int),
+                sample_weight=wtr_f,
+                eval_set=[(Xva_f, yva_f.astype(int))],
+                callbacks=[lgb.early_stopping(45, verbose=False)],
+            )
+            return m.predict_proba(Xva_f)[:, 1], m.predict_proba(Xte_f)[:, 1]
+        m = lgb.LGBMRegressor(**params)
+        m.fit(
+            Xtr_f,
+            ytr_f,
+            sample_weight=wtr_f,
+            eval_set=[(Xva_f, yva_f)],
+            callbacks=[lgb.early_stopping(45, verbose=False)],
+        )
+        return m.predict(Xva_f), m.predict(Xte_f)
+    if model_kind == "catboost":
+        params = dict(
+            iterations=650 if not is_small else 750,
+            learning_rate=0.055 if not is_small else 0.03,
+            depth=6 if not is_small else 5,
+            l2_leaf_reg=5.0 if is_small else 3.5,
+            rsm=0.08 if (Xtr_f.shape[1] > 1200 and not is_small) else (0.18 if Xtr_f.shape[1] > 1200 else 0.55),
+            border_count=32 if not is_small else 64,
+            random_seed=42 + fold,
+            thread_count=n_threads,
+            verbose=False,
+            allow_writing_files=False,
+        )
+        if task == "classification":
+            m = CatBoostClassifier(eval_metric="Logloss", **params)
+            m.fit(
+                Xtr_f,
+                ytr_f.astype(int),
+                sample_weight=wtr_f,
+                eval_set=(Xva_f, yva_f.astype(int)),
+                early_stopping_rounds=55,
+                verbose=False,
+            )
+            return m.predict_proba(Xva_f)[:, 1], m.predict_proba(Xte_f)[:, 1]
+        m = CatBoostRegressor(loss_function="RMSE", **params)
+        m.fit(
+            Xtr_f,
+            ytr_f,
+            sample_weight=wtr_f,
+            eval_set=(Xva_f, yva_f),
+            early_stopping_rounds=55,
+            verbose=False,
+        )
+        return m.predict(Xva_f), m.predict(Xte_f)
+    if model_kind == "xgb":
+        params = dict(
+            n_estimators=750 if not is_small else 600,
+            learning_rate=0.035 if not is_small else 0.025,
+            max_depth=6 if not is_small else 4,
+            max_bin=128,
+            min_child_weight=5 if not is_small else 3,
+            subsample=0.8,
+            colsample_bytree=0.22 if Xtr_f.shape[1] > 1000 else 0.55,
+            reg_alpha=0.5,
+            reg_lambda=2.5,
+            tree_method="hist",
+            n_jobs=n_threads,
+            random_state=42 + fold,
+            early_stopping_rounds=45,
+        )
+        if task == "classification":
+            m = xgb.XGBClassifier(eval_metric="logloss", **params)
+            m.fit(Xtr_f, ytr_f.astype(int), sample_weight=wtr_f, eval_set=[(Xva_f, yva_f.astype(int))], verbose=False)
+            return m.predict_proba(Xva_f)[:, 1], m.predict_proba(Xte_f)[:, 1]
+        m = xgb.XGBRegressor(eval_metric="rmse", **params)
+        m.fit(Xtr_f, ytr_f, sample_weight=wtr_f, eval_set=[(Xva_f, yva_f)], verbose=False)
+        return m.predict(Xva_f), m.predict(Xte_f)
+    if model_kind == "linear_smooth":
+        sc = RobustScaler()
+        Ztr = np.clip(sc.fit_transform(Xtr_f), -6, 6)
+        Zva = np.clip(sc.transform(Xva_f), -6, 6)
+        Zte = np.clip(sc.transform(Xte_f), -6, 6)
+        if task == "classification":
+            m = LogisticRegression(C=0.06 if is_small else 0.12, max_iter=500)
+            m.fit(Ztr, ytr_f.astype(int), sample_weight=wtr_f)
+            return m.predict_proba(Zva)[:, 1], m.predict_proba(Zte)[:, 1]
+        m = Ridge(alpha=180.0 if is_small else 90.0)
+        m.fit(Ztr, ytr_f, sample_weight=wtr_f)
+        return m.predict(Zva), m.predict(Zte)
+    if model_kind == "rbf_kernel":
+        sc = RobustScaler()
+        Ztr = np.clip(sc.fit_transform(Xtr_f), -6, 6)
+        Zva = np.clip(sc.transform(Xva_f), -6, 6)
+        Zte = np.clip(sc.transform(Xte_f), -6, 6)
+        if task == "classification":
+            m = SVC(C=1.5, kernel="rbf", gamma="scale", probability=True, random_state=42 + fold)
+            m.fit(Ztr, ytr_f.astype(int), sample_weight=wtr_f)
+            return m.predict_proba(Zva)[:, 1], m.predict_proba(Zte)[:, 1]
+        m = SVR(C=2.0, kernel="rbf", gamma="scale", epsilon=0.1)
+        m.fit(Ztr, ytr_f, sample_weight=wtr_f)
+        return m.predict(Zva), m.predict(Zte)
+    if model_kind == "et":
+        if task == "classification":
+            m = ExtraTreesClassifier(
+                n_estimators=400, max_features="sqrt", min_samples_leaf=2, n_jobs=n_threads, random_state=42 + fold
+            )
+            m.fit(Xtr_f, ytr_f.astype(int), sample_weight=wtr_f)
+            return m.predict_proba(Xva_f)[:, 1], m.predict_proba(Xte_f)[:, 1]
+        m = ExtraTreesRegressor(
+            n_estimators=400, max_features=0.35, min_samples_leaf=2, n_jobs=n_threads, random_state=42 + fold
+        )
+        m.fit(Xtr_f, ytr_f, sample_weight=wtr_f)
+        return m.predict(Xva_f), m.predict(Xte_f)
+    raise ValueError(model_kind)
+
+
+def run_hill_local_and_stack(root: Path, cache_hill: Path):
+    os.environ["OMP_NUM_THREADS"] = "4"
+    os.environ["OPENBLAS_NUM_THREADS"] = "4"
+    os.environ["MKL_NUM_THREADS"] = "4"
+
+    import numpy as np
+    import pandas as pd
+
+    _, featurizers, _, metrics_mod, tls = _import_pkg_modules(root)
+    smiles_to_maplight_fp = featurizers.smiles_to_maplight_fp
+    smiles_to_morgan_fp = featurizers.smiles_to_morgan_fp
+    smiles_to_rdkit2d_mqn = featurizers.smiles_to_rdkit2d_mqn
+    bootstrap_ci = metrics_mod.bootstrap_ci
+    compute_metric = metrics_mod.compute_metric
+    paired_bootstrap_test = metrics_mod.paired_bootstrap_test
+    st_rae = metrics_mod.st_rae
+
+    cur_dir = root / "data" / "curated"
+    feat_dir = root / "data" / "features"
+    fm_cache = root / "scratch" / "fm_cache"
+    res_dir = root / "results"
+    res_bench = res_dir / "per_benchmark"
+    res_preds = res_dir / "preds"
+    res_bench.mkdir(parents=True, exist_ok=True)
+    res_preds.mkdir(parents=True, exist_ok=True)
+
+    tr_drc, folds, fold_Y, fold_W, Y_oof_ext, hill_audit = build_fold_local_hill_targets(root)
+    te_df = pd.read_parquet(cur_dir / "openadmet" / "cyp_inhibition_test.parquet")
+    master_df = pd.read_parquet(cur_dir / "master_molecules.parquet")
+    smi_to_idx = {s: i for i, s in enumerate(master_df["can_smiles"].tolist())}
+
+    E_cm = np.load(fm_cache / "emb_chemeleon.npy").astype(np.float32)
+    E_mf = np.load(fm_cache / "emb_molformer.npy").astype(np.float32)
+    E_cb = np.load(fm_cache / "emb_chemberta.npy").astype(np.float32)
+
+    phys_df = pd.read_parquet(feat_dir / "master_physics_3d.parquet")
+    phys_tbl = (
+        phys_df[[c for c in phys_df.columns if c not in ("mol_id", "_valid")]]
+        .drop_duplicates("can_smiles")
+        .set_index("can_smiles")
+    )
+
+    tr_smis = tr_drc["can_smiles"].tolist()
+    te_smis = te_df["can_smiles"].tolist()
+    tr_idx = np.array([smi_to_idx[s] for s in tr_smis], dtype=int)
+    te_idx = np.array([smi_to_idx[s] for s in te_smis], dtype=int)
+
+    t0 = time.time()
+    X_morg_tr = smiles_to_morgan_fp(tr_smis, radius=2, fp_size=2048, count=False).astype(np.float32)
+    X_morg_te = smiles_to_morgan_fp(te_smis, radius=2, fp_size=2048, count=False).astype(np.float32)
+    X_map_fp_tr = smiles_to_maplight_fp(tr_smis, include_rdkit_fp=True)
+    X_map_fp_te = smiles_to_maplight_fp(te_smis, include_rdkit_fp=True)
+    X_rdk_tr, _ = smiles_to_rdkit2d_mqn(tr_smis)
+    X_rdk_te, _ = smiles_to_rdkit2d_mqn(te_smis)
+    X_rdk_tr = np.nan_to_num(X_rdk_tr, nan=0.0, posinf=0.0, neginf=0.0)
+    X_rdk_te = np.nan_to_num(X_rdk_te, nan=0.0, posinf=0.0, neginf=0.0)
+    p_tr, _ = tls.align_table(phys_tbl, tr_smis)
+    p_te, _ = tls.align_table(phys_tbl, te_smis)
+
+    fold_blocks = {}
+    for k in range(5):
+        tr_m = folds != k
+        va_m = folds == k
+        f_tr_k, f_va_k, f_te_k = fit_fold_svd(E_cm, E_mf, E_cb, tr_idx[tr_m], tr_idx[va_m], te_idx)
+        min_cnt = max(4, int(0.01 * int(tr_m.sum())))
+        keep_fp = (X_map_fp_tr[tr_m] != 0).sum(axis=0) >= min_cnt
+        X_ml_tr = np.hstack([X_map_fp_tr[tr_m][:, keep_fp], X_rdk_tr[tr_m]])
+        X_ml_va = np.hstack([X_map_fp_tr[va_m][:, keep_fp], X_rdk_tr[va_m]])
+        X_ml_te = np.hstack([X_map_fp_te[:, keep_fp], X_rdk_te])
+        fold_blocks[k] = {
+            "tr_m": tr_m,
+            "va_m": va_m,
+            "morg": (X_morg_tr[tr_m], X_morg_tr[va_m], X_morg_te),
+            "ml": (X_ml_tr, X_ml_va, X_ml_te),
+            "po": (p_tr[tr_m], p_tr[va_m], p_te),
+            "pa": (
+                np.hstack([X_ml_tr, p_tr[tr_m], f_tr_k]),
+                np.hstack([X_ml_va, p_tr[va_m], f_va_k]),
+                np.hstack([X_ml_te, p_te, f_te_k]),
+            ),
+            "dn": (
+                np.hstack([X_rdk_tr[tr_m], p_tr[tr_m], f_tr_k]),
+                np.hstack([X_rdk_tr[va_m], p_tr[va_m], f_va_k]),
+                np.hstack([X_rdk_te, p_te, f_te_k]),
+            ),
+        }
+    print(f"  [HILL LOCAL] Built strictly fold-inductive SVD + keep_fp blocks in {time.time() - t0:.1f}s", flush=True)
+
+    gpu_models = {
+        mtag: (np.load(cache_hill / f"{mtag}__oof.npy"), np.load(cache_hill / f"{mtag}__test.npy"))
+        for mtag in ("fm_pure_mlp", "fm_phys_mlp", "dmpnn_pure", "dmpnn_phys")
+    }
+    targets = [
+        "CYP1A2_pIC50_direct_inhibition",
+        "CYP2C9_pIC50_direct_inhibition",
+        "CYP2D6_pIC50_direct_inhibition",
+        "CYP3A4_pIC50_direct_inhibition",
+    ]
+
+    per_target = {}
+    unrounded_store = {}
+    vs_orig = {}
+
+    for j, tcol in enumerate(targets):
+        n_tr, n_te = len(tr_smis), len(te_smis)
+        y_te = te_df[tcol].values.astype(np.float64)
+        lo_te = te_df[f"{tcol}_conf_low"].values.astype(np.float64)
+        hi_te = te_df[f"{tcol}_conf_high"].values.astype(np.float64)
+        y_oof_j = Y_oof_ext[:, j]
+
+        names_tab = [
+            ("morg", "lgbm", "morg"),
+            ("ml_cb", "catboost", "ml"),
+            ("ml_lgb", "lgbm", "ml"),
+            ("ponly", "catboost", "po"),
+            ("p_cb", "catboost", "pa"),
+            ("p_lgb", "lgbm", "pa"),
+            ("p_xgb", "xgb", "pa"),
+            ("p_lin", "linear_smooth", "dn"),
+            ("p_et", "et", "dn"),
+        ]
+        oofs = {nm: np.full(n_tr, np.nan, dtype=np.float64) for nm, _, _ in names_tab}
+        tes = {nm: np.zeros(n_te, dtype=np.float64) for nm, _, _ in names_tab}
+
+        for k in range(5):
+            fb = fold_blocks[k]
+            tr_m, va_m = fb["tr_m"], fb["va_m"]
+            yk = fold_Y[k][:, j].astype(np.float64)
+            wk = fold_W[k][:, j].astype(np.float64)
+            tr_ok = np.isfinite(yk[tr_m])
+            va_ok = np.isfinite(yk[va_m])
+            ytr_f, wtr_f = yk[tr_m][tr_ok], wk[tr_m][tr_ok]
+            yva_f = yk[va_m][va_ok]
+            n_eff = int(np.isfinite(yk).sum())
+            va_global_idx = np.where(va_m)[0][va_ok]
+
+            for nm, kind, bkey in names_tab:
+                Xtr_b, Xva_b, Xte_b = fb[bkey]
+                vp, tp = fit_single_fold_tab(
+                    kind, Xtr_b[tr_ok], ytr_f, wtr_f, Xva_b[va_ok], yva_f, Xte_b, "regression", n_eff, k, 4
+                )
+                oofs[nm][va_global_idx] = vp
+                tes[nm] += tp / 5.0
+
+        valid_y = np.isfinite(y_oof_j)
+        oof_maplight = 0.55 * oofs["ml_cb"] + 0.45 * oofs["ml_lgb"]
+        te_maplight = 0.55 * tes["ml_cb"] + 0.45 * tes["ml_lgb"]
+        oof_phys_gbdt, te_phys_gbdt, _ = tls.optimize_oof_blend(
+            {"cb": oofs["p_cb"], "lgb": oofs["p_lgb"], "xgb": oofs["p_xgb"]},
+            {"cb": tes["p_cb"], "lgb": tes["p_lgb"], "xgb": tes["p_xgb"]},
+            y_oof_j,
+            "regression",
+            "MAE",
+            False,
+        )
+        p_gbdt_oof, p_gbdt_te = tls.z_average_pillar(
+            [oofs["p_cb"], oofs["p_lgb"], oofs["p_xgb"], oofs["ml_cb"]],
+            [tes["p_cb"], tes["p_lgb"], tes["p_xgb"], tes["ml_cb"]],
+            valid_y,
+            "regression",
+        )
+        p_sm_oof, p_sm_te = tls.z_average_pillar(
+            [oofs["p_lin"], oofs["p_et"]], [tes["p_lin"], tes["p_et"]], valid_y, "regression"
+        )
+        p_fm_oof, p_fm_te = tls.z_average_pillar(
+            [gpu_models["fm_pure_mlp"][0][:, j].astype(float), gpu_models["fm_phys_mlp"][0][:, j].astype(float)],
+            [gpu_models["fm_pure_mlp"][1][:, j].astype(float), gpu_models["fm_phys_mlp"][1][:, j].astype(float)],
+            valid_y,
+            "regression",
+        )
+        p_cm_oof, p_cm_te = tls.z_average_pillar(
+            [gpu_models["dmpnn_pure"][0][:, j].astype(float), gpu_models["dmpnn_phys"][0][:, j].astype(float)],
+            [gpu_models["dmpnn_pure"][1][:, j].astype(float), gpu_models["dmpnn_phys"][1][:, j].astype(float)],
+            valid_y,
+            "regression",
+        )
+        oof_full, te_full, meta_w = tls.optimize_oof_blend(
+            {
+                "Pillar_Physics_QM_Dock": oofs["ponly"],
+                "Pillar_MapLight_Phys_GBDT": p_gbdt_oof,
+                "Pillar_Smooth_Dense": p_sm_oof,
+                "Pillar_Foundation_ResMLP": p_fm_oof,
+                "Pillar_CheMeleon_DMPNN": p_cm_oof,
+            },
+            {
+                "Pillar_Physics_QM_Dock": tes["ponly"],
+                "Pillar_MapLight_Phys_GBDT": p_gbdt_te,
+                "Pillar_Smooth_Dense": p_sm_te,
+                "Pillar_Foundation_ResMLP": p_fm_te,
+                "Pillar_CheMeleon_DMPNN": p_cm_te,
+            },
+            y_oof_j,
+            "regression",
+            "MAE",
+            False,
+        )
+
+        safe_col = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
+        np.savez_compressed(
+            res_preds / f"openadmet__cyp_inhibition_fold_local_inductive__{safe_col}.npz",
+            y_te=y_te,
+            conf_low=lo_te,
+            conf_high=hi_te,
+            te_morgan=tes["morg"],
+            te_maplight=te_maplight,
+            te_phys_only=tes["ponly"],
+            te_phys_gbdt=te_phys_gbdt,
+            te_fm_pure=gpu_models["fm_pure_mlp"][1][:, j].astype(float),
+            te_fm_phys=gpu_models["fm_phys_mlp"][1][:, j].astype(float),
+            te_dmpnn_pure=gpu_models["dmpnn_pure"][1][:, j].astype(float),
+            te_dmpnn_phys=gpu_models["dmpnn_phys"][1][:, j].astype(float),
+            te_full=te_full,
+        )
+
+        models_eval = {
+            "Morgan_LGBM": tes["morg"],
+            "Physics_Only_CatBoost": tes["ponly"],
+            "MapLight_GBDT": te_maplight,
+            "Physics_MapLight_GBDT": te_phys_gbdt,
+            "FM_Pure_MLP": gpu_models["fm_pure_mlp"][1][:, j].astype(float),
+            "FM_Physics_MLP": gpu_models["fm_phys_mlp"][1][:, j].astype(float),
+            "CheMeleon_DMPNN_Pure": gpu_models["dmpnn_pure"][1][:, j].astype(float),
+            "CheMeleon_DMPNN_Physics": gpu_models["dmpnn_phys"][1][:, j].astype(float),
+            "OpenADMET_PhysNet_Full": te_full,
+        }
+        eval_dict = {}
+        for mname, mte in models_eval.items():
+            ci = bootstrap_ci(y_te, mte, lambda a, b: compute_metric(a, b, "MAE"), n_boot=5000, seed=42)
+            raw_mae = float(compute_metric(y_te, mte, "MAE"))
+            raw_rae = float(st_rae(y_te, mte, lo_te, hi_te))
+            raw_sp = float(compute_metric(y_te, mte, "Spearman"))
+            raw_r2 = float(compute_metric(y_te, mte, "R2"))
+            unrounded_store.setdefault(mname, {"mae": [], "st_rae": [], "sp": [], "r2": []})
+            unrounded_store[mname]["mae"].append(raw_mae)
+            unrounded_store[mname]["st_rae"].append(raw_rae)
+            unrounded_store[mname]["sp"].append(raw_sp)
+            unrounded_store[mname]["r2"].append(raw_r2)
+            eval_dict[mname] = {
+                "test": round(raw_mae, 4),
+                "ci_95": [ci["ci_low"], ci["ci_high"]],
+                "test_mae": round(raw_mae, 4),
+                "test_st_rae": round(raw_rae, 4),
+                "test_spearman": round(raw_sp, 4),
+                "test_r2": round(raw_r2, 4),
+            }
+
+        orig_z = np.load(res_preds / f"openadmet__cyp_inhibition__{safe_col}.npz")
+        vs_orig[tcol] = paired_bootstrap_test(
+            y_te, te_full, orig_z["te_full"], lambda a, b: compute_metric(a, b, "MAE"), False, 5000, 42
+        )
+        per_target[tcol] = {
+            "n_test": int(np.isfinite(y_te).sum()),
+            "meta_weights": meta_w,
+            "models": eval_dict,
+        }
+        print(
+            f"  [FOLD-LOCAL HILL {tcol:32s}] MAE={eval_dict['OpenADMET_PhysNet_Full']['test_mae']:.4f} | "
+            f"ST-RAE={eval_dict['OpenADMET_PhysNet_Full']['test_st_rae']:.4f} | "
+            f"vs_orig_delta={vs_orig[tcol]['delta']:+.4f} (p2={vs_orig[tcol]['p_two_sided']:.4f})",
+            flush=True,
+        )
+
+    macro_summary = {}
+    for mname, d in unrounded_store.items():
+        macro_summary[mname] = {
+            "macro_primary": round(float(np.mean(d["mae"])), 4),
+            "macro_mae": round(float(np.mean(d["mae"])), 4),
+            "macro_st_rae": round(float(np.mean(d["st_rae"])), 4),
+            "macro_spearman": round(float(np.mean(d["sp"])), 4),
+            "macro_r2": round(float(np.mean(d["r2"])), 4),
+        }
+    out = {
+        "tag": "openadmet__cyp_inhibition_fold_local_inductive",
+        "protocol_note": "Strictly fold-local 3-parameter Hill fitting (folds != k) AND strictly fold-inductive 288-d TruncatedSVD + keep_fp (folds != k) across all 5 pillars; zero validation or test peeking.",
+        "fold_local_hill_parameters": hill_audit,
+        "targets": per_target,
+        "macro_summary": macro_summary,
+        "paired_bootstrap_fold_local_vs_global_train": vs_orig,
+    }
+    out_p = res_bench / "openadmet__cyp_inhibition_fold_local_inductive.json"
+    out_p.write_text(json.dumps(out, indent=2) + "\n")
+
+    hill_params_obj = {
+        "protocol_note": "Per-fold 3-parameter Hill isotherm fits (b, delta, slope) fitted strictly on overlapping DRC training compounds in folds != k (zero validation fold k or test peeking) for OpenADMET::CYP_Inhibition.",
+        "screening_conc_uM": 49.5049505,
+        "pC": PC,
+        "assay_floor_pIC50": ASSAY_FLOOR_PIC50,
+        "n_isoforms": 4,
+        "n_folds": 5,
+        "total_fold_fits": 20,
+        "macro_summary_physnet_full": macro_summary["OpenADMET_PhysNet_Full"],
+        "fold_local_hill_parameters": hill_audit,
+    }
+    (res_dir / "fold_local_hill_params.json").write_text(json.dumps(hill_params_obj, indent=2) + "\n")
+    print("\n=== FOLD-LOCAL HILL + FOLD-INDUCTIVE SVD MACRO SUMMARY ===")
+    print(json.dumps(macro_summary["OpenADMET_PhysNet_Full"], indent=2))
+    print(f"Saved -> {out_p} in {time.time() - t0:.1f}s")
+
+
+def _run_one_svd_benchmark(args_tuple):
+    """Run strictly fold-inductive TruncatedSVD (and fold-local keep_fp) for one benchmark."""
+    cfg, root, cache_svd = args_tuple
+    os.environ["OMP_NUM_THREADS"] = "4"
+    os.environ["OPENBLAS_NUM_THREADS"] = "4"
+    os.environ["MKL_NUM_THREADS"] = "4"
+
+    import numpy as np
+    import pandas as pd
+
+    _, featurizers, _, metrics_mod, tls = _import_pkg_modules(root)
+    smiles_to_maplight_fp = featurizers.smiles_to_maplight_fp
+    smiles_to_rdkit2d_mqn = featurizers.smiles_to_rdkit2d_mqn
+    compute_metric = metrics_mod.compute_metric
+    paired_bootstrap_test = metrics_mod.paired_bootstrap_test
+
+    cur_dir = root / "data" / "curated"
+    feat_dir = root / "data" / "features"
+    gpu_out = root / "data" / "gpu_out"
+    fm_cache = root / "scratch" / "fm_cache"
+    local_cache = root / "results" / "local_cache"
+    res_preds = root / "results" / "preds"
+
+    tag = cfg["tag"]
+    out_j = cache_svd / f"{tag}.json"
+    if out_j.exists():
+        return json.loads(out_j.read_text())
+
+    t0 = time.time()
+    master_df = pd.read_parquet(cur_dir / "master_molecules.parquet")
+    smi_to_idx = {s: i for i, s in enumerate(master_df["can_smiles"].tolist())}
+    E_cm = np.load(fm_cache / "emb_chemeleon.npy").astype(np.float32)
+    E_mf = np.load(fm_cache / "emb_molformer.npy").astype(np.float32)
+    E_cb = np.load(fm_cache / "emb_chemberta.npy").astype(np.float32)
+
+    phys_df = pd.read_parquet(feat_dir / "master_physics_3d.parquet")
+    tables = {
+        "physics": phys_df[[c for c in phys_df.columns if c not in ("mol_id", "_valid")]]
+        .drop_duplicates("can_smiles")
+        .set_index("can_smiles")
+    }
+    tables["xtb"] = pd.read_parquet(feat_dir / "xtb_qm_fukui.parquet").drop_duplicates("can_smiles").set_index("can_smiles")
+    for dp in sorted(feat_dir.glob("vina_*.parquet")):
+        tables[f"dock_{dp.stem.replace('vina_', '')}"] = (
+            pd.read_parquet(dp).drop_duplicates("can_smiles").set_index("can_smiles")
+        )
+
+    tr_df = pd.read_parquet(cur_dir / cfg["dir"] / f"{cfg['base']}_train.parquet")
+    te_df = pd.read_parquet(cur_dir / cfg["dir"] / f"{cfg['base']}_test.parquet")
+    folds = np.load(cur_dir / "folds" / f"{tag}_folds.npy")
+    tr_smis = tr_df["can_smiles"].tolist()
+    te_smis = te_df["can_smiles"].tolist()
+    tr_idx = np.array([smi_to_idx[s] for s in tr_smis], dtype=int)
+    te_idx = np.array([smi_to_idx[s] for s in te_smis], dtype=int)
+
+    X_map_fp_tr = smiles_to_maplight_fp(tr_smis, include_rdkit_fp=True)
+    X_map_fp_te = smiles_to_maplight_fp(te_smis, include_rdkit_fp=True)
+    X_rdk_tr, _ = smiles_to_rdkit2d_mqn(tr_smis)
+    X_rdk_te, _ = smiles_to_rdkit2d_mqn(te_smis)
+    X_rdk_tr = np.nan_to_num(X_rdk_tr, nan=0.0, posinf=0.0, neginf=0.0)
+    X_rdk_te = np.nan_to_num(X_rdk_te, nan=0.0, posinf=0.0, neginf=0.0)
+
+    extra_tr_list, extra_te_list = [], []
+    p_tr, _ = tls.align_table(tables["physics"], tr_smis)
+    p_te, _ = tls.align_table(tables["physics"], te_smis)
+    extra_tr_list.append(p_tr)
+    extra_te_list.append(p_te)
+    for bname in ["xtb"] + [f"dock_{d}" for d in cfg.get("dock", [])]:
+        if bname in tables:
+            b1, c1 = tls.align_table(tables[bname], tr_smis)
+            b2, c2 = tls.align_table(tables[bname], te_smis)
+            if c1 >= 0.85 and c2 >= 0.85:
+                extra_tr_list.append(b1)
+                extra_te_list.append(b2)
+    X_ex_tr = np.hstack(extra_tr_list)
+    X_ex_te = np.hstack(extra_te_list)
+
+    fold_blocks = {}
+    for k in range(5):
+        tr_m = folds != k
+        va_m = folds == k
+        f_tr_k, f_va_k, f_te_k = fit_fold_svd(E_cm, E_mf, E_cb, tr_idx[tr_m], tr_idx[va_m], te_idx)
+        min_cnt = max(4, int(0.01 * int(tr_m.sum())))
+        keep_fp = (X_map_fp_tr[tr_m] != 0).sum(axis=0) >= min_cnt
+        X_ml_tr = np.hstack([X_map_fp_tr[tr_m][:, keep_fp], X_rdk_tr[tr_m]])
+        X_ml_va = np.hstack([X_map_fp_tr[va_m][:, keep_fp], X_rdk_tr[va_m]])
+        X_ml_te = np.hstack([X_map_fp_te[:, keep_fp], X_rdk_te])
+        fold_blocks[k] = {
+            "tr_m": tr_m,
+            "va_m": va_m,
+            "pa": (
+                np.hstack([X_ml_tr, X_ex_tr[tr_m], f_tr_k]),
+                np.hstack([X_ml_va, X_ex_tr[va_m], f_va_k]),
+                np.hstack([X_ml_te, X_ex_te, f_te_k]),
+            ),
+            "dn": (
+                np.hstack([X_rdk_tr[tr_m], X_ex_tr[tr_m], f_tr_k]),
+                np.hstack([X_rdk_tr[va_m], X_ex_tr[va_m], f_va_k]),
+                np.hstack([X_rdk_te, X_ex_te, f_te_k]),
+            ),
+        }
+
+    gpu_models = {}
+    for mtag in ("fm_pure_mlp", "fm_phys_mlp", "dmpnn_pure", "dmpnn_phys"):
+        po = gpu_out / "preds" / f"{tag}__{mtag}__oof.npy"
+        pt = gpu_out / "preds" / f"{tag}__{mtag}__test.npy"
+        if po.exists() and pt.exists():
+            gpu_models[mtag] = (np.load(po), np.load(pt))
+
+    task, metric, higher = cfg["task"], cfg["metric"], cfg["higher"]
+    res_targets = {}
+    for j, tcol in enumerate(cfg["targets"]):
+        safe_col = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
+        loc_orig = np.load(local_cache / f"{tag}__{safe_col}.npz")
+        pred_orig = np.load(res_preds / f"{tag}__{safe_col}.npz")
+        y_tr, y_te = loc_orig["y_tr"], loc_orig["y_te"]
+        w_tr = tls.get_weights_col(tr_df, j, cfg)
+        n_eff = int(np.isfinite(y_tr).sum())
+        n_tr, n_te = len(y_tr), len(y_te)
+
+        svd_models = [
+            ("p_cb", "catboost", "pa"),
+            ("p_lgb", "lgbm", "pa"),
+            ("p_xgb", "xgb", "pa"),
+            ("p_lin", "linear_smooth", "dn"),
+            ("p_et", "et", "dn"),
+        ]
+        if n_eff <= 2500:
+            svd_models.append(("rbf", "rbf_kernel", "dn"))
+        oofs = {nm: np.full(n_tr, np.nan, dtype=np.float64) for nm, _, _ in svd_models}
+        tes = {nm: np.zeros(n_te, dtype=np.float64) for nm, _, _ in svd_models}
+
+        for k in range(5):
+            fb = fold_blocks[k]
+            tr_m, va_m = fb["tr_m"], fb["va_m"]
+            tr_ok = np.isfinite(y_tr[tr_m])
+            va_ok = np.isfinite(y_tr[va_m])
+            if tr_ok.sum() < 15 or va_ok.sum() < 2:
+                continue
+            ytr_f, wtr_f = y_tr[tr_m][tr_ok], w_tr[tr_m][tr_ok]
+            yva_f = y_tr[va_m][va_ok]
+            va_global_idx = np.where(va_m)[0][va_ok]
+            for nm, kind, bkey in svd_models:
+                Xtr_b, Xva_b, Xte_b = fb[bkey]
+                vp, tp = fit_single_fold_tab(
+                    kind, Xtr_b[tr_ok], ytr_f, wtr_f, Xva_b[va_ok], yva_f, Xte_b, task, n_eff, k, 4
+                )
+                oofs[nm][va_global_idx] = vp
+                tes[nm] += tp / 5.0
+
+        valid_y = np.isfinite(y_tr)
+        p_gbdt_oof, p_gbdt_te = tls.z_average_pillar(
+            [oofs["p_cb"], oofs["p_lgb"], oofs["p_xgb"], loc_orig["oof_ml_cb"]],
+            [tes["p_cb"], tes["p_lgb"], tes["p_xgb"], loc_orig["te_ml_cb"]],
+            valid_y,
+            task,
+        )
+        sm_o, sm_t = [oofs["p_lin"], oofs["p_et"]], [tes["p_lin"], tes["p_et"]]
+        if "rbf" in oofs:
+            sm_o.append(oofs["rbf"])
+            sm_t.append(tes["rbf"])
+        p_sm_oof, p_sm_te = tls.z_average_pillar(sm_o, sm_t, valid_y, task)
+        p_fm_oof, p_fm_te = tls.z_average_pillar(
+            [gpu_models["fm_pure_mlp"][0][:, j].astype(float), gpu_models["fm_phys_mlp"][0][:, j].astype(float)],
+            [gpu_models["fm_pure_mlp"][1][:, j].astype(float), gpu_models["fm_phys_mlp"][1][:, j].astype(float)],
+            valid_y,
+            task,
+        )
+        p_cm_oof, p_cm_te = tls.z_average_pillar(
+            [gpu_models["dmpnn_pure"][0][:, j].astype(float), gpu_models["dmpnn_phys"][0][:, j].astype(float)],
+            [gpu_models["dmpnn_pure"][1][:, j].astype(float), gpu_models["dmpnn_phys"][1][:, j].astype(float)],
+            valid_y,
+            task,
+        )
+        oof_full, te_full, meta_w = tls.optimize_oof_blend(
+            {
+                "Pillar_Physics_QM_Dock": loc_orig["oof_ponly"],
+                "Pillar_MapLight_Phys_GBDT": p_gbdt_oof,
+                "Pillar_Smooth_Dense": p_sm_oof,
+                "Pillar_Foundation_ResMLP": p_fm_oof,
+                "Pillar_CheMeleon_DMPNN": p_cm_oof,
+            },
+            {
+                "Pillar_Physics_QM_Dock": loc_orig["te_ponly"],
+                "Pillar_MapLight_Phys_GBDT": p_gbdt_te,
+                "Pillar_Smooth_Dense": p_sm_te,
+                "Pillar_Foundation_ResMLP": p_fm_te,
+                "Pillar_CheMeleon_DMPNN": p_cm_te,
+            },
+            y_tr,
+            task,
+            metric,
+            higher,
+        )
+        _, te_pgbdt, _ = tls.optimize_oof_blend(
+            {"cb": oofs["p_cb"], "lgb": oofs["p_lgb"], "xgb": oofs["p_xgb"]},
+            {"cb": tes["p_cb"], "lgb": tes["p_lgb"], "xgb": tes["p_xgb"]},
+            y_tr,
+            task,
+            metric,
+            higher,
+        )
+
+        th_ind = tls.select_oof_mcc_threshold(y_tr, oof_full) if metric == "MCC" else 0.5
+        th_ori = tls.select_oof_mcc_threshold(y_tr, pred_orig["oof_full"]) if metric == "MCC" else 0.5
+        sc_ind = float(compute_metric(y_te, te_full, metric, threshold=th_ind))
+        sc_ori = float(compute_metric(y_te, pred_orig["te_full"], metric, threshold=th_ori))
+        sign = 1.0 if higher else -1.0
+        delta_dir = sign * (sc_ind - sc_ori)
+        delta_raw = sc_ind - sc_ori
+
+        wins_vs = {}
+        for bk, npz_k in [
+            ("Morgan_LGBM", "te_morgan"),
+            ("MapLight_GBDT", "te_maplight"),
+            ("FM_Pure_MLP", "te_fm_pure"),
+            ("CheMeleon_DMPNN_Pure", "te_dmpnn_pure"),
+        ]:
+            b_th = tls.select_oof_mcc_threshold(y_tr, pred_orig[npz_k.replace("te_", "oof_")]) if metric == "MCC" else 0.5
+            bsc = float(compute_metric(y_te, pred_orig[npz_k], metric, threshold=b_th))
+            wins_vs[bk] = bool((sc_ind > bsc) if higher else (sc_ind < bsc))
+
+        if metric == "MCC":
+            mask = np.isfinite(y_te) & np.isfinite(te_full) & np.isfinite(pred_orig["te_full"])
+            yt_m = y_te[mask]
+            pa_b = (te_full[mask] >= th_ind).astype(int)
+            pb_b = (pred_orig["te_full"][mask] >= th_ori).astype(int)
+            rng = np.random.default_rng(42)
+            idx_m = rng.integers(0, len(yt_m), size=(5000, len(yt_m)))
+            ds = np.array(
+                [compute_metric(yt_m[ii], pa_b[ii], "MCC", 0.5) - compute_metric(yt_m[ii], pb_b[ii], "MCC", 0.5) for ii in idx_m]
+            )
+            p1 = float((np.sum(ds <= 0) + 1) / (len(ds) + 1))
+            p2 = float(min(1.0, 2.0 * min(p1, (np.sum(ds >= 0) + 1) / (len(ds) + 1))))
+            pbt = {"delta": round(float(delta_dir), 4), "p_two_sided": round(p2, 5)}
+        else:
+            pbt = paired_bootstrap_test(
+                y_te, te_full, pred_orig["te_full"], lambda a, b: compute_metric(a, b, metric), higher, 5000, 42
+            )
+
+        rec_t = {
+            "metric": metric,
+            "higher_is_better": higher,
+            "transductive_svd_test": round(sc_ori, 4),
+            "fold_inductive_svd_test": round(sc_ind, 4),
+            "delta_inductive_minus_transductive": round(float(delta_dir), 4),
+            "raw_signed_delta_inductive_minus_transductive": round(float(delta_raw), 4),
+            "abs_diff": round(abs(sc_ind - sc_ori), 4),
+            "paired_bootstrap_p_two_sided": pbt["p_two_sided"],
+            "wins_vs_baselines_inductive": wins_vs,
+            "meta_weights_inductive": meta_w,
+        }
+        npz_kw = dict(y_te=y_te, te_full_inductive=te_full, te_phys_gbdt_inductive=te_pgbdt)
+        if metric == "MCC":
+            rec_t["oof_threshold_inductive"] = round(float(th_ind), 4)
+            npz_kw["oof_threshold"] = np.array([th_ind], dtype=np.float64)
+        res_targets[tcol] = rec_t
+        np.savez_compressed(cache_svd / f"fold_inductive__{tag}__{safe_col}.npz", **npz_kw)
+
+    out_rec = {"tag": tag, "elapsed_sec": round(time.time() - t0, 1), "targets": res_targets}
+    out_j.write_text(json.dumps(out_rec, indent=2) + "\n")
+    print(
+        f"[FOLD-IND SVD DONE] {tag:36s} ({time.time() - t0:5.1f}s) | "
+        f"max|Δ|={max(v['abs_diff'] for v in res_targets.values()):.4f}",
+        flush=True,
+    )
+    return out_rec
+
+
+def run_svd_all(root: Path, cache_svd: Path):
+    import numpy as np
+
+    _, _, _, _, tls = _import_pkg_modules(root)
+    cache_svd.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    print(f"Running strictly fold-inductive SVD sensitivity across all {len(tls.BENCHMARKS)} suites...", flush=True)
+    all_res = {}
+    with ProcessPoolExecutor(max_workers=4) as ex:
+        for rec in ex.map(_run_one_svd_benchmark, [(cfg, root, cache_svd) for cfg in tls.BENCHMARKS]):
+            all_res[rec["tag"]] = rec
+
+    dir_deltas, raw_deltas, abs_diffs = [], [], []
+    sig_diffs = 0
+    wins_cnt = {"Morgan_LGBM": 0, "MapLight_GBDT": 0, "FM_Pure_MLP": 0, "CheMeleon_DMPNN_Pure": 0}
+    n_eps = 0
+    for rec in all_res.values():
+        for td in rec["targets"].values():
+            n_eps += 1
+            dir_deltas.append(td["delta_inductive_minus_transductive"])
+            raw_deltas.append(td["raw_signed_delta_inductive_minus_transductive"])
+            abs_diffs.append(td["abs_diff"])
+            if td["paired_bootstrap_p_two_sided"] < 0.05:
+                sig_diffs += 1
+            for bk in wins_cnt:
+                if td["wins_vs_baselines_inductive"][bk]:
+                    wins_cnt[bk] += 1
+
+    summary = {
+        "protocol_note": "Strictly fold-inductive 288-d TruncatedSVD (128+96+64) and fold-local fingerprint frequency filtering fit exclusively on folds != k across all 17 suites (29 endpoints); zero validation or test structure peeking.",
+        "delta_sign_convention": "delta_inductive_minus_transductive is direction-normalized (positive = fold-inductive better than transductive); raw_signed_delta_inductive_minus_transductive is raw metric difference (inductive - transductive).",
+        "total_endpoints": n_eps,
+        "mean_signed_delta_inductive_minus_transductive": round(float(np.mean(dir_deltas)), 5),
+        "median_signed_delta": round(float(np.median(dir_deltas)), 5),
+        "median_direction_normalized_delta": round(float(np.median(dir_deltas)), 5),
+        "median_raw_signed_delta_inductive_minus_transductive": round(float(np.median(raw_deltas)), 5),
+        "mean_raw_signed_delta_inductive_minus_transductive": round(float(np.mean(raw_deltas)), 5),
+        "n_inductive_ge_transductive": int(sum(d >= 0 for d in dir_deltas)),
+        "mean_abs_diff": round(float(np.mean(abs_diffs)), 5),
+        "max_abs_diff": round(float(np.max(abs_diffs)), 4),
+        "n_endpoints_p_two_sided_lt_0.05": sig_diffs,
+        "wins_vs_baselines_under_fold_inductive_svd": {k: f"{v}/{n_eps}" for k, v in wins_cnt.items()},
+        "elapsed_sec": round(time.time() - t0, 1),
+        "benchmarks": all_res,
+    }
+    out_p = root / "results" / "fold_inductive_svd_sensitivity.json"
+    out_p.write_text(json.dumps(summary, indent=2) + "\n")
+    print("\n=== ALL 29-ENDPOINT FOLD-INDUCTIVE SVD SENSITIVITY SUMMARY ===")
+    print(json.dumps({k: v for k, v in summary.items() if k != "benchmarks"}, indent=2))
+    print(f"Saved -> {out_p}")
+
+
+def run_replay(root: Path, results_dir: Path, preds_dir: Path, inductive_dir: Path):
+    """Zero-training replay proving 0.6655 and all 29 fold-inductive metrics reproduce from code + .npz."""
+    import numpy as np
+
+    _, _, _, metrics_mod, _ = _import_pkg_modules(root)
+    compute_metric = metrics_mod.compute_metric
+    st_rae = metrics_mod.st_rae
+
+    # 1. Verify per-fold Hill parameters + 4-isoform fold-local CYP Inhibition (.npz -> 0.6655)
+    hill_p = results_dir / "fold_local_hill_params.json"
+    fl_cyp_p = results_dir / "per_benchmark" / "openadmet__cyp_inhibition_fold_local_inductive.json"
+    assert hill_p.exists(), f"Missing {hill_p}"
+    assert fl_cyp_p.exists(), f"Missing {fl_cyp_p}"
+    hill_j = json.loads(hill_p.read_text())
+    fl_cyp = json.loads(fl_cyp_p.read_text())
+    assert hill_j["fold_local_hill_parameters"] == fl_cyp["fold_local_hill_parameters"], (
+        "fold_local_hill_params.json does not match openadmet__cyp_inhibition_fold_local_inductive.json"
+    )
+    n_fits = sum(len(v) for v in hill_j["fold_local_hill_parameters"].values())
+    assert n_fits == 20, f"Expected 20 per-fold Hill fits (4 isoforms x 5 folds), found {n_fits}"
+
+    maes, raes, sps, r2s = [], [], [], []
+    max_cyp_diff = 0.0
+    for tcol, td in fl_cyp["targets"].items():
+        safe = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
+        npz_p = preds_dir / f"openadmet__cyp_inhibition_fold_local_inductive__{safe}.npz"
+        assert npz_p.exists(), f"Missing fold-local CYP prediction archive: {npz_p}"
+        z = np.load(npz_p)
+        rec = td["models"]["OpenADMET_PhysNet_Full"]
+        mae = float(compute_metric(z["y_te"], z["te_full"], "MAE"))
+        rae = float(st_rae(z["y_te"], z["te_full"], z["conf_low"], z["conf_high"]))
+        sp = float(compute_metric(z["y_te"], z["te_full"], "Spearman"))
+        r2 = float(compute_metric(z["y_te"], z["te_full"], "R2"))
+        max_cyp_diff = max(
+            max_cyp_diff,
+            abs(round(mae, 4) - rec["test_mae"]),
+            abs(round(rae, 4) - rec["test_st_rae"]),
+            abs(round(sp, 4) - rec["test_spearman"]),
+            abs(round(r2, 4) - rec["test_r2"]),
+        )
+        maes.append(mae)
+        raes.append(rae)
+        sps.append(sp)
+        r2s.append(r2)
+
+    macro = fl_cyp["macro_summary"]["OpenADMET_PhysNet_Full"]
+    live_macro_mae = round(float(np.mean(maes)), 4)
+    live_macro_rae = round(float(np.mean(raes)), 4)
+    live_macro_sp = round(float(np.mean(sps)), 4)
+    live_macro_r2 = round(float(np.mean(r2s)), 4)
+    assert max_cyp_diff == 0.0, f"Fold-local CYP per-isoform replay diff={max_cyp_diff}"
+    assert live_macro_mae == macro["macro_mae"] == 0.6655
+    assert live_macro_rae == macro["macro_st_rae"] == 0.5666
+    assert live_macro_sp == macro["macro_spearman"] == 0.7419
+    assert live_macro_r2 == macro["macro_r2"] == 0.5647
+    print(
+        f"[1/2] PASS: Fold-local Hill + fold-inductive SVD CYP (20 fold fits, 4/4 NPZs): "
+        f"Macro MAE={live_macro_mae:.4f}, MA-ST-RAE={live_macro_rae:.4f}, "
+        f"Macro rho={live_macro_sp:.4f}, Macro R2={live_macro_r2:.4f} (max|Delta|=0.0)."
+    )
+
+    # 2. Verify all 29/29 fold-inductive SVD .npz archives
+    fi_p = results_dir / "fold_inductive_svd_sensitivity.json"
+    assert fi_p.exists(), f"Missing {fi_p}"
+    fi = json.loads(fi_p.read_text())
+
+    n_eps = 0
+    max_svd_diff = 0.0
+    dir_deltas, raw_deltas = [], []
+    for btag, b in fi["benchmarks"].items():
+        for tcol, td in b["targets"].items():
+            safe = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
+            cand_a = inductive_dir / f"fold_inductive__{btag}__{safe}.npz"
+            cand_b = inductive_dir / f"{btag}__{safe}.npz"
+            npz_p = cand_a if cand_a.exists() else cand_b
+            assert npz_p.exists(), f"Missing 29-endpoint fold-inductive archive: {cand_a}"
+            z = np.load(npz_p)
+            assert np.all(np.isfinite(z["te_full_inductive"])), f"Non-finite preds in {npz_p.name}"
+            metric = td["metric"]
+            if "oof_threshold" in z.files:
+                th = float(z["oof_threshold"][0])
+            else:
+                th = float(td.get("oof_threshold_inductive", 0.5))
+            sc_ind = float(compute_metric(z["y_te"], z["te_full_inductive"], metric, threshold=th))
+            diff = abs(round(sc_ind, 4) - td["fold_inductive_svd_test"])
+            max_svd_diff = max(max_svd_diff, diff)
+            assert diff <= 1e-4, f"Fold-inductive replay mismatch on {btag}/{tcol}: live={sc_ind:.4f} vs json={td['fold_inductive_svd_test']}"
+            sign = 1.0 if td["higher_is_better"] else -1.0
+            dir_deltas.append(round(sign * (round(sc_ind, 4) - td["transductive_svd_test"]), 4))
+            raw_deltas.append(round(round(sc_ind, 4) - td["transductive_svd_test"], 4))
+            n_eps += 1
+
+    assert n_eps == 29, f"Expected 29 fold-inductive endpoints, verified {n_eps}"
+    med_dir = round(float(np.median(dir_deltas)), 4)
+    med_raw = round(float(np.median(raw_deltas)), 4)
+    n_ge = sum(d >= 0 for d in dir_deltas)
+    assert med_dir == 0.0003, f"Unexpected direction-normalized median: {med_dir}"
+    assert med_raw == -0.0007, f"Unexpected raw signed median: {med_raw}"
+    assert n_ge == 17, f"Unexpected inductive>=transductive count: {n_ge}"
+    print(
+        f"[2/2] PASS: All {n_eps}/29 fold-inductive SVD NPZs replayed (max|Delta|={max_svd_diff:.6f}): "
+        f"direction-normalized median={med_dir:+.4f} (inductive>=transductive {n_ge}/29), "
+        f"raw signed median={med_raw:+.4f}."
+    )
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Strictly Fold-Local Hill & Fold-Inductive SVD Training & Replay Driver")
+    ap.add_argument("--part", choices=["hill_gpu", "hill_local_stack", "svd_all", "replay"], required=True)
+    ap.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="Repository root containing data/ and results/")
+    ap.add_argument("--cache-hill", type=Path, default=None, help="Cache directory for fold-local Hill GPU arrays")
+    ap.add_argument("--cache-svd", type=Path, default=None, help="Cache/output directory for 29 fold-inductive SVD NPZs")
+    ap.add_argument("--results-dir", type=Path, default=None, help="Directory containing sensitivity JSONs (replay mode)")
+    ap.add_argument("--preds-dir", type=Path, default=None, help="Directory containing fold-local CYP NPZs (replay mode)")
+    ap.add_argument("--inductive-dir", type=Path, default=None, help="Directory containing 29 fold_inductive__*.npz archives (replay mode)")
+    args = ap.parse_args()
+
+    root = args.root.resolve()
+    cache_hill = (args.cache_hill or (root / "scratch" / "cache_fold_local_hill")).resolve()
+    cache_svd = (args.cache_svd or (root / "scratch" / "cache_fold_inductive_svd")).resolve()
+
+    if args.part == "hill_gpu":
+        run_hill_gpu(root, cache_hill)
+    elif args.part == "hill_local_stack":
+        run_hill_local_and_stack(root, cache_hill)
+    elif args.part == "svd_all":
+        run_svd_all(root, cache_svd)
+    else:
+        results_dir = (args.results_dir or (root / "results")).resolve()
+        preds_dir = (args.preds_dir or (results_dir / "preds")).resolve()
+        inductive_dir = (args.inductive_dir or cache_svd).resolve()
+        run_replay(root, results_dir, preds_dir, inductive_dir)
+
+
+if __name__ == "__main__":
+    main()

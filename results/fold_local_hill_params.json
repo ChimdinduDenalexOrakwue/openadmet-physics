@@ -1,0 +1,226 @@
+{
+  "protocol_note": "Per-fold 3-parameter Hill isotherm fits (b, delta, slope) fitted strictly on overlapping DRC training compounds in folds != k (zero validation fold k or test peeking) for OpenADMET::CYP_Inhibition.",
+  "screening_conc_uM": 49.5049505,
+  "pC": 4.305351369446624,
+  "assay_floor_pIC50": 2.15,
+  "n_isoforms": 4,
+  "n_folds": 5,
+  "total_fold_fits": 20,
+  "macro_summary_physnet_full": {
+    "macro_primary": 0.6655,
+    "macro_mae": 0.6655,
+    "macro_st_rae": 0.5666,
+    "macro_spearman": 0.7419,
+    "macro_r2": 0.5647
+  },
+  "fold_local_hill_parameters": {
+    "CYP1A2": [
+      {
+        "fold": 0,
+        "n_fit_drc": 1114,
+        "params_b_delta_slope": [
+          -0.1649,
+          0.1279,
+          2.0
+        ],
+        "train_fold_fit_mae": 0.332
+      },
+      {
+        "fold": 1,
+        "n_fit_drc": 1143,
+        "params_b_delta_slope": [
+          -0.1935,
+          0.1604,
+          2.0
+        ],
+        "train_fold_fit_mae": 0.3502
+      },
+      {
+        "fold": 2,
+        "n_fit_drc": 1119,
+        "params_b_delta_slope": [
+          -0.1592,
+          0.1133,
+          2.0
+        ],
+        "train_fold_fit_mae": 0.3389
+      },
+      {
+        "fold": 3,
+        "n_fit_drc": 1136,
+        "params_b_delta_slope": [
+          -0.1655,
+          0.118,
+          2.0
+        ],
+        "train_fold_fit_mae": 0.3382
+      },
+      {
+        "fold": 4,
+        "n_fit_drc": 1136,
+        "params_b_delta_slope": [
+          -0.1648,
+          0.1238,
+          2.0
+        ],
+        "train_fold_fit_mae": 0.3402
+      }
+    ],
+    "CYP2C9": [
+      {
+        "fold": 0,
+        "n_fit_drc": 1011,
+        "params_b_delta_slope": [
+          -0.1303,
+          0.2119,
+          2.0
+        ],
+        "train_fold_fit_mae": 0.2872
+      },
+      {
+        "fold": 1,
+        "n_fit_drc": 1024,
+        "params_b_delta_slope": [
+          -0.1302,
+          0.2075,
+          2.0
+        ],
+        "train_fold_fit_mae": 0.2993
+      },
+      {
+        "fold": 2,
+        "n_fit_drc": 1039,
+        "params_b_delta_slope": [
+          -0.1303,
+          0.2137,
+          2.0
+        ],
+        "train_fold_fit_mae": 0.297
+      },
+      {
+        "fold": 3,
+        "n_fit_drc": 1025,
+        "params_b_delta_slope": [
+          -0.1217,
+          0.1974,
+          2.0
+        ],
+        "train_fold_fit_mae": 0.2901
+      },
+      {
+        "fold": 4,
+        "n_fit_drc": 1041,
+        "params_b_delta_slope": [
+          -0.1251,
+          0.2042,
+          2.0
+        ],
+        "train_fold_fit_mae": 0.3013
+      }
+    ],
+    "CYP2D6": [
+      {
+        "fold": 0,
+        "n_fit_drc": 1184,
+        "params_b_delta_slope": [
+          0.8,
+          -0.9757,
+          2.0
+        ],
+        "train_fold_fit_mae": 0.4213
+      },
+      {
+        "fold": 1,
+        "n_fit_drc": 1221,
+        "params_b_delta_slope": [
+          0.7984,
+          -0.9567,
+          1.9832
+        ],
+        "train_fold_fit_mae": 0.414
+      },
+      {
+        "fold": 2,
+        "n_fit_drc": 1192,
+        "params_b_delta_slope": [
+          0.7581,
+          -0.9464,
+          2.0
+        ],
+        "train_fold_fit_mae": 0.4218
+      },
+      {
+        "fold": 3,
+        "n_fit_drc": 1171,
+        "params_b_delta_slope": [
+          0.7579,
+          -0.9375,
+          2.0
+        ],
+        "train_fold_fit_mae": 0.4152
+      },
+      {
+        "fold": 4,
+        "n_fit_drc": 1204,
+        "params_b_delta_slope": [
+          0.8,
+          -0.9502,
+          1.979
+        ],
+        "train_fold_fit_mae": 0.4139
+      }
+    ],
+    "CYP3A4": [
+      {
+        "fold": 0,
+        "n_fit_drc": 1449,
+        "params_b_delta_slope": [
+          -0.1255,
+          -0.4097,
+          1.2344
+        ],
+        "train_fold_fit_mae": 0.3102
+      },
+      {
+        "fold": 1,
+        "n_fit_drc": 1433,
+        "params_b_delta_slope": [
+          -0.1285,
+          -0.4472,
+          1.2775
+        ],
+        "train_fold_fit_mae": 0.3054
+      },
+      {
+        "fold": 2,
+        "n_fit_drc": 1447,
+        "params_b_delta_slope": [
+          -0.1257,
+          -0.4155,
+          1.2369
+        ],
+        "train_fold_fit_mae": 0.3127
+      },
+      {
+        "fold": 3,
+        "n_fit_drc": 1452,
+        "params_b_delta_slope": [
+          -0.1291,
+          -0.4343,
+          1.2491
+        ],
+        "train_fold_fit_mae": 0.314
+      },
+      {
+        "fold": 4,
+        "n_fit_drc": 1439,
+        "params_b_delta_slope": [
+          -0.1208,
+          -0.3991,
+          1.2401
+        ],
+        "train_fold_fit_mae": 0.314
+      }
+    ]
+  }
+}

@@ -4,7 +4,23 @@
     "official_unmodified_note": "Strictly unmodified PyTDC admet_group train_val/test splits across Seeds 1-5 evaluated via group.evaluate_many(); kept strictly separate from cleaned ablations.",
     "clean_ablation_note": "Controlled zero-overlap ablation on hERG excising canonical, neutral-connectivity, and RDKit first-block InChIKey test overlaps from BOTH train ([5,6,5,7,6]) AND valid ([2,1,2,0,1]) partitions across Seeds 1-5 (0 post-clean overlap in both train and valid; test n=132 untouched). Supersedes an earlier Wave-10 train-only-cleaned run (0.871 +/- 0.006) where [2,1,2,0,1] overlaps had remained in valid.",
     "release_tag": "v0.1.0-tdc-5seed",
-    "n_prediction_archives": 11
+    "n_prediction_archives": 11,
+    "exact_std_definition": "Population standard deviation (ddof=0) computed directly on unrounded per-seed metrics before rounding to 4 decimals.",
+    "herg_overlap_note": "Raw (undesalted) first-block InChIKey overlap is 6/523 (1.15%); desalted 3-key union (canonical + neutral-connectivity + first-block InChIKey) overlap is 7/523 (1.34%).",
+    "herg_clean_trva_vs_official": {
+      "mean_delta_unrounded": 0.006657,
+      "per_seed_deltas_unrounded": [
+        0.009131,
+        0.023122,
+        0.000736,
+        -0.00486,
+        0.005155
+      ],
+      "n_seeds_improved": 4,
+      "wilcoxon_signed_rank_stat": 2.0,
+      "wilcoxon_two_sided_p": 0.1875,
+      "interpretation_note": "Observed positive shift (+0.006657 across 5 seeds, 4/5 seeds higher, two-sided Wilcoxon signed-rank p = 0.1875; not statistically significant at n = 5)."
+    }
   },
   "official_unmodified": {
     "hERG": {
@@ -25,7 +41,7 @@
         0.014
       ],
       "exact_mean_4dec": 0.8628,
-      "exact_std_4dec": 0.0112,
+      "exact_std_4dec": 0.0113,
       "per_seed": [
         {
           "seed": 1,
@@ -39,7 +55,8 @@
             "Pillar_Smooth_Dense": 0.1717,
             "Pillar_Foundation_ResMLP": 0.2476,
             "Pillar_CheMeleon_DMPNN": 0.3185
-          }
+          },
+          "test_score_unrounded": 0.868041
         },
         {
           "seed": 2,
@@ -53,7 +70,8 @@
             "Pillar_Smooth_Dense": 0.1541,
             "Pillar_Foundation_ResMLP": 0.5606,
             "Pillar_CheMeleon_DMPNN": 0.1294
-          }
+          },
+          "test_score_unrounded": 0.847423
         },
         {
           "seed": 3,
@@ -67,7 +85,8 @@
             "Pillar_Smooth_Dense": 0.249,
             "Pillar_Foundation_ResMLP": 0.2693,
             "Pillar_CheMeleon_DMPNN": 0.2262
-          }
+          },
+          "test_score_unrounded": 0.85891
         },
         {
           "seed": 4,
@@ -81,7 +100,8 @@
             "Pillar_Smooth_Dense": 0.2615,
             "Pillar_Foundation_ResMLP": 0.016,
             "Pillar_CheMeleon_DMPNN": 0.0
-          }
+          },
+          "test_score_unrounded": 0.881149
         },
         {
           "seed": 5,
@@ -95,7 +115,8 @@
             "Pillar_Smooth_Dense": 0.1033,
             "Pillar_Foundation_ResMLP": 0.2502,
             "Pillar_CheMeleon_DMPNN": 0.1677
-          }
+          },
+          "test_score_unrounded": 0.858616
         }
       ],
       "published_tdc_baselines": {
@@ -104,7 +125,9 @@
         "Chemprop-RDKit": 0.84,
         "MiniMol": 0.846,
         "CFA": 0.875
-      }
+      },
+      "exact_mean_unrounded": 0.862828,
+      "exact_std_unrounded_ddof0": 0.011254
     },
     "DILI": {
       "tdc_name": "DILI",
@@ -138,7 +161,8 @@
             "Pillar_Smooth_Dense": 0.1929,
             "Pillar_Foundation_ResMLP": 0.4533,
             "Pillar_CheMeleon_DMPNN": 0.3144
-          }
+          },
+          "test_score_unrounded": 0.912174
         },
         {
           "seed": 2,
@@ -152,7 +176,8 @@
             "Pillar_Smooth_Dense": 0.181,
             "Pillar_Foundation_ResMLP": 0.2295,
             "Pillar_CheMeleon_DMPNN": 0.1587
-          }
+          },
+          "test_score_unrounded": 0.907391
         },
         {
           "seed": 3,
@@ -166,7 +191,8 @@
             "Pillar_Smooth_Dense": 0.2448,
             "Pillar_Foundation_ResMLP": 0.3611,
             "Pillar_CheMeleon_DMPNN": 0.0494
-          }
+          },
+          "test_score_unrounded": 0.890435
         },
         {
           "seed": 4,
@@ -180,7 +206,8 @@
             "Pillar_Smooth_Dense": 0.1014,
             "Pillar_Foundation_ResMLP": 0.422,
             "Pillar_CheMeleon_DMPNN": 0.0
-          }
+          },
+          "test_score_unrounded": 0.904348
         },
         {
           "seed": 5,
@@ -194,7 +221,8 @@
             "Pillar_Smooth_Dense": 0.1323,
             "Pillar_Foundation_ResMLP": 0.2237,
             "Pillar_CheMeleon_DMPNN": 0.3779
-          }
+          },
+          "test_score_unrounded": 0.904783
         }
       ],
       "published_tdc_baselines": {
@@ -203,7 +231,9 @@
         "MiniMol": 0.956,
         "ZairaChem": 0.925,
         "CFA": 0.919
-      }
+      },
+      "exact_mean_unrounded": 0.903826,
+      "exact_std_unrounded_ddof0": 0.007251
     },
     "CYP2C9_Substrate_CarbonMangels": {
       "tdc_name": "CYP2C9_Substrate_CarbonMangels",
@@ -237,7 +267,8 @@
             "Pillar_Smooth_Dense": 0.3004,
             "Pillar_Foundation_ResMLP": 0.0,
             "Pillar_CheMeleon_DMPNN": 0.0
-          }
+          },
+          "test_score_unrounded": 0.421331
         },
         {
           "seed": 2,
@@ -251,7 +282,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.981,
             "Pillar_CheMeleon_DMPNN": 0.0
-          }
+          },
+          "test_score_unrounded": 0.399405
         },
         {
           "seed": 3,
@@ -265,7 +297,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.0,
             "Pillar_CheMeleon_DMPNN": 0.0
-          }
+          },
+          "test_score_unrounded": 0.425479
         },
         {
           "seed": 4,
@@ -279,7 +312,8 @@
             "Pillar_Smooth_Dense": 0.0253,
             "Pillar_Foundation_ResMLP": 0.168,
             "Pillar_CheMeleon_DMPNN": 0.1591
-          }
+          },
+          "test_score_unrounded": 0.420113
         },
         {
           "seed": 5,
@@ -293,7 +327,8 @@
             "Pillar_Smooth_Dense": 0.0595,
             "Pillar_Foundation_ResMLP": 0.004,
             "Pillar_CheMeleon_DMPNN": 0.1971
-          }
+          },
+          "test_score_unrounded": 0.426682
         }
       ],
       "published_tdc_baselines": {
@@ -302,7 +337,9 @@
         "Chemprop-RDKit": 0.4,
         "MiniMol": 0.474,
         "ZairaChem": 0.441
-      }
+      },
+      "exact_mean_unrounded": 0.418602,
+      "exact_std_unrounded_ddof0": 0.009908
     },
     "CYP2D6_Substrate_CarbonMangels": {
       "tdc_name": "CYP2D6_Substrate_CarbonMangels",
@@ -322,7 +359,7 @@
         0.016
       ],
       "exact_mean_4dec": 0.7117,
-      "exact_std_4dec": 0.0129,
+      "exact_std_4dec": 0.013,
       "per_seed": [
         {
           "seed": 1,
@@ -336,7 +373,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.0,
             "Pillar_CheMeleon_DMPNN": 0.0
-          }
+          },
+          "test_score_unrounded": 0.718711
         },
         {
           "seed": 2,
@@ -350,7 +388,8 @@
             "Pillar_Smooth_Dense": 0.016,
             "Pillar_Foundation_ResMLP": 0.4038,
             "Pillar_CheMeleon_DMPNN": 0.0627
-          }
+          },
+          "test_score_unrounded": 0.721831
         },
         {
           "seed": 3,
@@ -364,7 +403,8 @@
             "Pillar_Smooth_Dense": 0.0928,
             "Pillar_Foundation_ResMLP": 0.427,
             "Pillar_CheMeleon_DMPNN": 0.0426
-          }
+          },
+          "test_score_unrounded": 0.710733
         },
         {
           "seed": 4,
@@ -378,7 +418,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.6534,
             "Pillar_CheMeleon_DMPNN": 0.2775
-          }
+          },
+          "test_score_unrounded": 0.686956
         },
         {
           "seed": 5,
@@ -392,7 +433,8 @@
             "Pillar_Smooth_Dense": 0.032,
             "Pillar_Foundation_ResMLP": 0.0,
             "Pillar_CheMeleon_DMPNN": 0.3587
-          }
+          },
+          "test_score_unrounded": 0.720378
         }
       ],
       "published_tdc_baselines": {
@@ -401,7 +443,9 @@
         "Chemprop-RDKit": 0.686,
         "MiniMol": 0.695,
         "ContextPred": 0.736
-      }
+      },
+      "exact_mean_unrounded": 0.711722,
+      "exact_std_unrounded_ddof0": 0.012964
     },
     "CYP3A4_Substrate_CarbonMangels": {
       "tdc_name": "CYP3A4_Substrate_CarbonMangels",
@@ -435,7 +479,8 @@
             "Pillar_Smooth_Dense": 0.0258,
             "Pillar_Foundation_ResMLP": 0.3058,
             "Pillar_CheMeleon_DMPNN": 0.0253
-          }
+          },
+          "test_score_unrounded": 0.659584
         },
         {
           "seed": 2,
@@ -449,7 +494,8 @@
             "Pillar_Smooth_Dense": 0.1223,
             "Pillar_Foundation_ResMLP": 0.1859,
             "Pillar_CheMeleon_DMPNN": 0.1855
-          }
+          },
+          "test_score_unrounded": 0.666139
         },
         {
           "seed": 3,
@@ -463,7 +509,8 @@
             "Pillar_Smooth_Dense": 0.001,
             "Pillar_Foundation_ResMLP": 0.454,
             "Pillar_CheMeleon_DMPNN": 0.0156
-          }
+          },
+          "test_score_unrounded": 0.65009
         },
         {
           "seed": 4,
@@ -477,7 +524,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.0,
             "Pillar_CheMeleon_DMPNN": 0.0614
-          }
+          },
+          "test_score_unrounded": 0.683996
         },
         {
           "seed": 5,
@@ -491,7 +539,8 @@
             "Pillar_Smooth_Dense": 0.1883,
             "Pillar_Foundation_ResMLP": 0.0,
             "Pillar_CheMeleon_DMPNN": 0.0
-          }
+          },
+          "test_score_unrounded": 0.684675
         }
       ],
       "published_tdc_baselines": {
@@ -500,7 +549,9 @@
         "RDKit2D+MLP": 0.639,
         "MiniMol": 0.663,
         "CFA": 0.667
-      }
+      },
+      "exact_mean_unrounded": 0.668897,
+      "exact_std_unrounded_ddof0": 0.013601
     },
     "Clearance_Hepatocyte_AZ": {
       "tdc_name": "Clearance_Hepatocyte_AZ",
@@ -534,7 +585,8 @@
             "Pillar_Smooth_Dense": 0.1593,
             "Pillar_Foundation_ResMLP": 0.2113,
             "Pillar_CheMeleon_DMPNN": 0.3362
-          }
+          },
+          "test_score_unrounded": 0.532961
         },
         {
           "seed": 2,
@@ -548,7 +600,8 @@
             "Pillar_Smooth_Dense": 0.1243,
             "Pillar_Foundation_ResMLP": 0.0944,
             "Pillar_CheMeleon_DMPNN": 0.0549
-          }
+          },
+          "test_score_unrounded": 0.522437
         },
         {
           "seed": 3,
@@ -562,7 +615,8 @@
             "Pillar_Smooth_Dense": 0.0818,
             "Pillar_Foundation_ResMLP": 0.209,
             "Pillar_CheMeleon_DMPNN": 0.4223
-          }
+          },
+          "test_score_unrounded": 0.501903
         },
         {
           "seed": 4,
@@ -576,7 +630,8 @@
             "Pillar_Smooth_Dense": 0.0586,
             "Pillar_Foundation_ResMLP": 0.4991,
             "Pillar_CheMeleon_DMPNN": 0.2174
-          }
+          },
+          "test_score_unrounded": 0.506113
         },
         {
           "seed": 5,
@@ -590,7 +645,8 @@
             "Pillar_Smooth_Dense": 0.1021,
             "Pillar_Foundation_ResMLP": 0.2491,
             "Pillar_CheMeleon_DMPNN": 0.2037
-          }
+          },
+          "test_score_unrounded": 0.521468
         }
       ],
       "published_tdc_baselines": {
@@ -599,7 +655,9 @@
         "Chemprop": 0.431,
         "MiniMol": 0.446,
         "CFA": 0.536
-      }
+      },
+      "exact_mean_unrounded": 0.516977,
+      "exact_std_unrounded_ddof0": 0.011408
     },
     "Clearance_Microsome_AZ": {
       "tdc_name": "Clearance_Microsome_AZ",
@@ -633,7 +691,8 @@
             "Pillar_Smooth_Dense": 0.1101,
             "Pillar_Foundation_ResMLP": 0.2525,
             "Pillar_CheMeleon_DMPNN": 0.3249
-          }
+          },
+          "test_score_unrounded": 0.633953
         },
         {
           "seed": 2,
@@ -647,7 +706,8 @@
             "Pillar_Smooth_Dense": 0.2096,
             "Pillar_Foundation_ResMLP": 0.1373,
             "Pillar_CheMeleon_DMPNN": 0.1641
-          }
+          },
+          "test_score_unrounded": 0.638609
         },
         {
           "seed": 3,
@@ -661,7 +721,8 @@
             "Pillar_Smooth_Dense": 0.1225,
             "Pillar_Foundation_ResMLP": 0.3178,
             "Pillar_CheMeleon_DMPNN": 0.278
-          }
+          },
+          "test_score_unrounded": 0.614451
         },
         {
           "seed": 4,
@@ -675,7 +736,8 @@
             "Pillar_Smooth_Dense": 0.1204,
             "Pillar_Foundation_ResMLP": 0.0821,
             "Pillar_CheMeleon_DMPNN": 0.2117
-          }
+          },
+          "test_score_unrounded": 0.623621
         },
         {
           "seed": 5,
@@ -689,7 +751,8 @@
             "Pillar_Smooth_Dense": 0.1554,
             "Pillar_Foundation_ResMLP": 0.419,
             "Pillar_CheMeleon_DMPNN": 0.0681
-          }
+          },
+          "test_score_unrounded": 0.605232
         }
       ],
       "published_tdc_baselines": {
@@ -698,7 +761,9 @@
         "Chemprop-RDKit": 0.599,
         "MiniMol": 0.628,
         "CFA": 0.625
-      }
+      },
+      "exact_mean_unrounded": 0.623173,
+      "exact_std_unrounded_ddof0": 0.012269
     },
     "CYP2C9_Veith": {
       "tdc_name": "CYP2C9_Veith",
@@ -732,7 +797,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.2621,
             "Pillar_CheMeleon_DMPNN": 0.3031
-          }
+          },
+          "test_score_unrounded": 0.803145
         },
         {
           "seed": 2,
@@ -746,7 +812,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.1083,
             "Pillar_CheMeleon_DMPNN": 0.2232
-          }
+          },
+          "test_score_unrounded": 0.80417
         },
         {
           "seed": 3,
@@ -760,7 +827,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.175,
             "Pillar_CheMeleon_DMPNN": 0.3143
-          }
+          },
+          "test_score_unrounded": 0.808445
         },
         {
           "seed": 4,
@@ -774,7 +842,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.3586,
             "Pillar_CheMeleon_DMPNN": 0.3396
-          }
+          },
+          "test_score_unrounded": 0.799075
         },
         {
           "seed": 5,
@@ -788,7 +857,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.3608,
             "Pillar_CheMeleon_DMPNN": 0.0
-          }
+          },
+          "test_score_unrounded": 0.803265
         }
       ],
       "published_tdc_baselines": {
@@ -797,7 +867,9 @@
         "Chemprop-RDKit": 0.777,
         "MiniMol": 0.823,
         "ContextPred": 0.839
-      }
+      },
+      "exact_mean_unrounded": 0.80362,
+      "exact_std_unrounded_ddof0": 0.002986
     },
     "CYP2D6_Veith": {
       "tdc_name": "CYP2D6_Veith",
@@ -831,7 +903,8 @@
             "Pillar_Smooth_Dense": 0.0928,
             "Pillar_Foundation_ResMLP": 0.2252,
             "Pillar_CheMeleon_DMPNN": 0.4204
-          }
+          },
+          "test_score_unrounded": 0.735809
         },
         {
           "seed": 2,
@@ -845,7 +918,8 @@
             "Pillar_Smooth_Dense": 0.1848,
             "Pillar_Foundation_ResMLP": 0.3686,
             "Pillar_CheMeleon_DMPNN": 0.2851
-          }
+          },
+          "test_score_unrounded": 0.743498
         },
         {
           "seed": 3,
@@ -859,7 +933,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.2166,
             "Pillar_CheMeleon_DMPNN": 0.0632
-          }
+          },
+          "test_score_unrounded": 0.739318
         },
         {
           "seed": 4,
@@ -873,7 +948,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.0489,
             "Pillar_CheMeleon_DMPNN": 0.474
-          }
+          },
+          "test_score_unrounded": 0.735982
         },
         {
           "seed": 5,
@@ -887,7 +963,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.2867,
             "Pillar_CheMeleon_DMPNN": 0.1532
-          }
+          },
+          "test_score_unrounded": 0.739962
         }
       ],
       "published_tdc_baselines": {
@@ -896,7 +973,9 @@
         "Chemprop-RDKit": 0.673,
         "MiniMol": 0.719,
         "ContextPred": 0.739
-      }
+      },
+      "exact_mean_unrounded": 0.738914,
+      "exact_std_unrounded_ddof0": 0.002847
     },
     "CYP3A4_Veith": {
       "tdc_name": "CYP3A4_Veith",
@@ -930,7 +1009,8 @@
             "Pillar_Smooth_Dense": 0.1978,
             "Pillar_Foundation_ResMLP": 0.1333,
             "Pillar_CheMeleon_DMPNN": 0.356
-          }
+          },
+          "test_score_unrounded": 0.895372
         },
         {
           "seed": 2,
@@ -944,7 +1024,8 @@
             "Pillar_Smooth_Dense": 0.1412,
             "Pillar_Foundation_ResMLP": 0.2748,
             "Pillar_CheMeleon_DMPNN": 0.2595
-          }
+          },
+          "test_score_unrounded": 0.892534
         },
         {
           "seed": 3,
@@ -958,7 +1039,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.1676,
             "Pillar_CheMeleon_DMPNN": 0.4574
-          }
+          },
+          "test_score_unrounded": 0.896746
         },
         {
           "seed": 4,
@@ -972,7 +1054,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.2066,
             "Pillar_CheMeleon_DMPNN": 0.4386
-          }
+          },
+          "test_score_unrounded": 0.896105
         },
         {
           "seed": 5,
@@ -986,7 +1069,8 @@
             "Pillar_Smooth_Dense": 0.2574,
             "Pillar_Foundation_ResMLP": 0.0767,
             "Pillar_CheMeleon_DMPNN": 0.3212
-          }
+          },
+          "test_score_unrounded": 0.897643
         }
       ],
       "published_tdc_baselines": {
@@ -995,7 +1079,9 @@
         "Chemprop-RDKit": 0.876,
         "MiniMol": 0.877,
         "ContextPred": 0.904
-      }
+      },
+      "exact_mean_unrounded": 0.89568,
+      "exact_std_unrounded_ddof0": 0.001741
     }
   },
   "zero_leakage_trva_ablation": {
@@ -1041,7 +1127,8 @@
             "Pillar_Smooth_Dense": 0.1803,
             "Pillar_Foundation_ResMLP": 0.1654,
             "Pillar_CheMeleon_DMPNN": 0.2866
-          }
+          },
+          "test_score_unrounded": 0.877172
         },
         {
           "seed": 2,
@@ -1060,7 +1147,8 @@
             "Pillar_Smooth_Dense": 0.0582,
             "Pillar_Foundation_ResMLP": 0.4234,
             "Pillar_CheMeleon_DMPNN": 0.0986
-          }
+          },
+          "test_score_unrounded": 0.870545
         },
         {
           "seed": 3,
@@ -1079,7 +1167,8 @@
             "Pillar_Smooth_Dense": 0.1488,
             "Pillar_Foundation_ResMLP": 0.3095,
             "Pillar_CheMeleon_DMPNN": 0.187
-          }
+          },
+          "test_score_unrounded": 0.859647
         },
         {
           "seed": 4,
@@ -1098,7 +1187,8 @@
             "Pillar_Smooth_Dense": 0.3539,
             "Pillar_Foundation_ResMLP": 0.0434,
             "Pillar_CheMeleon_DMPNN": 0.0113
-          }
+          },
+          "test_score_unrounded": 0.876289
         },
         {
           "seed": 5,
@@ -1117,7 +1207,8 @@
             "Pillar_Smooth_Dense": 0.2353,
             "Pillar_Foundation_ResMLP": 0.2758,
             "Pillar_CheMeleon_DMPNN": 0.1016
-          }
+          },
+          "test_score_unrounded": 0.86377
         }
       ],
       "published_tdc_baselines": {
@@ -1126,7 +1217,9 @@
         "Chemprop-RDKit": 0.84,
         "MiniMol": 0.846,
         "CFA": 0.875
-      }
+      },
+      "exact_mean_unrounded": 0.869485,
+      "exact_std_unrounded_ddof0": 0.00687
     }
   }
 }

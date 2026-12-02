@@ -38,7 +38,8 @@
             "Pillar_Smooth_Dense": 0.1596,
             "Pillar_Foundation_ResMLP": 0.2037,
             "Pillar_CheMeleon_DMPNN": 0.1956
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0012
         }
       }
     },
@@ -66,7 +67,8 @@
             "Pillar_Smooth_Dense": 0.1719,
             "Pillar_Foundation_ResMLP": 0.2579,
             "Pillar_CheMeleon_DMPNN": 0.303
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0018
         }
       }
     },
@@ -94,7 +96,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.04,
             "Pillar_CheMeleon_DMPNN": 0.18
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0036
         }
       }
     },
@@ -122,7 +125,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.0,
             "Pillar_CheMeleon_DMPNN": 0.1515
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0134
         }
       }
     },
@@ -150,7 +154,8 @@
             "Pillar_Smooth_Dense": 0.0895,
             "Pillar_Foundation_ResMLP": 0.3039,
             "Pillar_CheMeleon_DMPNN": 0.0876
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": 0.0025
         }
       }
     },
@@ -178,7 +183,8 @@
             "Pillar_Smooth_Dense": 0.0128,
             "Pillar_Foundation_ResMLP": 0.1993,
             "Pillar_CheMeleon_DMPNN": 0.3318
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": 0.0038
         }
       }
     },
@@ -206,7 +212,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.1833,
             "Pillar_CheMeleon_DMPNN": 0.3324
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0012
         }
       }
     },
@@ -234,7 +241,8 @@
             "Pillar_Smooth_Dense": 0.024,
             "Pillar_Foundation_ResMLP": 0.1379,
             "Pillar_CheMeleon_DMPNN": 0.3415
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": 0.0018
         }
       }
     },
@@ -262,7 +270,8 @@
             "Pillar_Smooth_Dense": 0.1713,
             "Pillar_Foundation_ResMLP": 0.1722,
             "Pillar_CheMeleon_DMPNN": 0.2833
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": 0.0003
         }
       }
     },
@@ -290,7 +299,8 @@
             "Pillar_Smooth_Dense": 0.0967,
             "Pillar_Foundation_ResMLP": 0.1652,
             "Pillar_CheMeleon_DMPNN": 0.2512
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0006
         }
       }
     },
@@ -318,7 +328,8 @@
             "Pillar_Smooth_Dense": 0.125,
             "Pillar_Foundation_ResMLP": 0.1903,
             "Pillar_CheMeleon_DMPNN": 0.3688
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": 0.0002
         }
       }
     },
@@ -346,7 +357,8 @@
             "Pillar_Smooth_Dense": 0.1256,
             "Pillar_Foundation_ResMLP": 0.2435,
             "Pillar_CheMeleon_DMPNN": 0.3021
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0003
         }
       }
     },
@@ -374,7 +386,8 @@
             "Pillar_Smooth_Dense": 0.1326,
             "Pillar_Foundation_ResMLP": 0.2662,
             "Pillar_CheMeleon_DMPNN": 0.1249
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": 0.0007
         }
       }
     },
@@ -402,7 +415,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.3333,
             "Pillar_CheMeleon_DMPNN": 0.2748
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0009
         },
         "CYP2C9_pIC50_direct_inhibition": {
           "metric": "MAE",
@@ -424,7 +438,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.2808,
             "Pillar_CheMeleon_DMPNN": 0.4159
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": 0.0014
         },
         "CYP2D6_pIC50_direct_inhibition": {
           "metric": "MAE",
@@ -446,7 +461,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.7866,
             "Pillar_CheMeleon_DMPNN": 0.0
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0003
         },
         "CYP3A4_pIC50_direct_inhibition": {
           "metric": "MAE",
@@ -468,7 +484,8 @@
             "Pillar_Smooth_Dense": 0.0523,
             "Pillar_Foundation_ResMLP": 0.3336,
             "Pillar_CheMeleon_DMPNN": 0.1861
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0029
         }
       }
     },
@@ -496,7 +513,9 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.2622,
             "Pillar_CheMeleon_DMPNN": 0.0355
-          }
+          },
+          "oof_threshold_inductive": 0.1,
+          "raw_signed_delta_inductive_minus_transductive": -0.0465
         },
         "CYP3A4_is_TDI": {
           "metric": "MCC",
@@ -518,7 +537,9 @@
             "Pillar_Smooth_Dense": 0.2699,
             "Pillar_Foundation_ResMLP": 0.1463,
             "Pillar_CheMeleon_DMPNN": 0.1623
-          }
+          },
+          "oof_threshold_inductive": 0.14,
+          "raw_signed_delta_inductive_minus_transductive": -0.0159
         }
       }
     },
@@ -546,7 +567,8 @@
             "Pillar_Smooth_Dense": 0.0826,
             "Pillar_Foundation_ResMLP": 0.3228,
             "Pillar_CheMeleon_DMPNN": 0.3002
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0006
         }
       }
     },
@@ -574,7 +596,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.5237,
             "Pillar_CheMeleon_DMPNN": 0.118
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": 0.0028
         },
         "KSOL": {
           "metric": "MAE",
@@ -596,7 +619,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.5858,
             "Pillar_CheMeleon_DMPNN": 0.2942
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0007
         },
         "HLM CLint": {
           "metric": "MAE",
@@ -618,7 +642,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.4388,
             "Pillar_CheMeleon_DMPNN": 0.1401
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": 0.001
         },
         "MLM CLint": {
           "metric": "MAE",
@@ -640,7 +665,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.4407,
             "Pillar_CheMeleon_DMPNN": 0.2233
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0009
         },
         "Caco-2 Permeability Papp A>B": {
           "metric": "MAE",
@@ -662,7 +688,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.6097,
             "Pillar_CheMeleon_DMPNN": 0.1987
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0004
         },
         "Caco-2 Permeability Efflux": {
           "metric": "MAE",
@@ -684,7 +711,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.5173,
             "Pillar_CheMeleon_DMPNN": 0.2102
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0009
         },
         "MPPB": {
           "metric": "MAE",
@@ -706,7 +734,8 @@
             "Pillar_Smooth_Dense": 0.0,
             "Pillar_Foundation_ResMLP": 0.5507,
             "Pillar_CheMeleon_DMPNN": 0.2891
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0008
         },
         "MBPB": {
           "metric": "MAE",
@@ -728,7 +757,8 @@
             "Pillar_Smooth_Dense": 0.107,
             "Pillar_Foundation_ResMLP": 0.418,
             "Pillar_CheMeleon_DMPNN": 0.2248
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0028
         },
         "MGMB": {
           "metric": "MAE",
@@ -750,9 +780,15 @@
             "Pillar_Smooth_Dense": 0.0566,
             "Pillar_Foundation_ResMLP": 0.4415,
             "Pillar_CheMeleon_DMPNN": 0.2842
-          }
+          },
+          "raw_signed_delta_inductive_minus_transductive": -0.0016
         }
       }
     }
-  }
+  },
+  "delta_sign_convention": "delta_inductive_minus_transductive is direction-normalized (positive = fold-inductive better than transductive); raw_signed_delta_inductive_minus_transductive is raw metric difference (inductive - transductive).",
+  "median_direction_normalized_delta": 0.0003,
+  "median_raw_signed_delta_inductive_minus_transductive": -0.0007,
+  "mean_raw_signed_delta_inductive_minus_transductive": -0.00286,
+  "n_inductive_ge_transductive": 17
 }
