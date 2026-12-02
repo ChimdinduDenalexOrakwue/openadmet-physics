@@ -3,9 +3,10 @@
   "tdc_key": "herg",
   "pytdc_version": "1.1.15",
   "mode": "clean_trva",
-  "protocol_note": "Exact per-seed fitted-row ID and canonical-SMILES SHA-256 provenance tying herg_clean_trva_5seed_preds.npz directly to reconstructed PyTDC admet_group train+valid zero-overlap partitions across Seeds 1-5 (0 post-clean canonical, neutral-connectivity, and first-block InChIKey overlap in both train and valid).",
+  "provenance_schema": "fit_time_bound_v2",
+  "protocol_note": "Cryptographically bound fit-time provenance tying herg_clean_trva_5seed_preds.npz (and its embedded per-seed fit-time manifest SHA-256 digests and overlap_count == 0) bidirectionally to reconstructed PyTDC admet_group train+valid zero-overlap partitions across Seeds 1-5 (0 post-clean canonical, neutral-connectivity, and first-block InChIKey overlap in both train and valid).",
   "preds_archive_filename": "herg_clean_trva_5seed_preds.npz",
-  "preds_archive_sha256": "b3ce3c2b9736c95a6bb0432c86f3d4fb5018ac736ff58ba0e2c1ed57b21e1ff4",
+  "preds_archive_sha256": "81e2d70801db6cedf5b7d7f5974981c14fc4b22cc0f82c011a1b9af6d9f4118d",
   "locked_test_summary": {
     "n_test": 132,
     "test_can_smiles_manifest_sha256": "13a36cce4591664494bcb5eeb8b7510bb1a083d3cfcad29f63f2c400bf5e9138",
@@ -137,6 +138,13 @@
   "per_seed_provenance": [
     {
       "seed": 1,
+      "manifest_sha256": "b6e58823626a256a05da726d1205bb08c9d9c9bf090fac48376e8da595e03054",
+      "overlap_count": 0,
+      "pred_arrays_sha256": {
+        "full": "ddc9274c415531e18c6606e8ab3c04a543653caccbc48a213714dae2cd08e341",
+        "maplight": "2551773db1860281d9cc5cffbba962c0391b02b838ae7f80155ec24d33efc1e6",
+        "physonly": "e9f132b12eff7bf97c31badad81b6c15a05d6daecd2b79e2bf004cc992c585c7"
+      },
       "n_train_raw": 457,
       "n_train_fitted": 452,
       "n_excised_train": 5,
@@ -1795,11 +1803,17 @@
             "first_block_inchikey"
           ]
         }
-      ],
-      "verified_against_cached_trva_run": true
+      ]
     },
     {
       "seed": 2,
+      "manifest_sha256": "d0fadc3bbc51977aefeed9e52cf6efeeedc06eeeeaa97265f83e69117257d686",
+      "overlap_count": 0,
+      "pred_arrays_sha256": {
+        "full": "4855dd2ad330de08d9e66fe42d60b5b70b6127594af9f538c6898988c87a8ed0",
+        "maplight": "6b8582b7fce3f5d84d99de5ba1282264b430b4dd3bcf58bfc58d84b8cbe6f359",
+        "physonly": "08db03575d3daf2533d4bf40c47d0316b407565fa22d7a67dea2206674f95da0"
+      },
       "n_train_raw": 457,
       "n_train_fitted": 451,
       "n_excised_train": 6,
@@ -3458,11 +3472,17 @@
             "first_block_inchikey"
           ]
         }
-      ],
-      "verified_against_cached_trva_run": true
+      ]
     },
     {
       "seed": 3,
+      "manifest_sha256": "6757ce38dbfd6600e49b95ff4ab80e581766402cb5f7188c8d804e213fe2b729",
+      "overlap_count": 0,
+      "pred_arrays_sha256": {
+        "full": "2c98f753ef5c879a6eeb9a4ca518cd932fd8b99daa0a272ae48620bca0b71048",
+        "maplight": "aa44849274ac08f6a2f4c9d60aada773f488da42a1f0753919f631f1f3cdb26f",
+        "physonly": "5bfe40ba1706b3a4adc516b7c9de5b71a636ede63b148b3a3bd772906ff5b8f4"
+      },
       "n_train_raw": 457,
       "n_train_fitted": 452,
       "n_excised_train": 5,
@@ -5121,11 +5141,17 @@
             "first_block_inchikey"
           ]
         }
-      ],
-      "verified_against_cached_trva_run": true
+      ]
     },
     {
       "seed": 4,
+      "manifest_sha256": "e067309bdba164424ac956538aab955a6feec8bdea1e251df5c8e604708d2ccb",
+      "overlap_count": 0,
+      "pred_arrays_sha256": {
+        "full": "77c07e24123cb201234b88bb1dfaf503859e357d50cebd073113e2e99fe802ce",
+        "maplight": "13171287cb12b58a6b8447cd45a57c6bd31fa130038b6e23ec983a46a8f88a0c",
+        "physonly": "a06942fbc62f5b3f033aa42e7e33bd23658ba11d448b8789e9b0c893207a8baf"
+      },
       "n_train_raw": 457,
       "n_train_fitted": 450,
       "n_excised_train": 7,
@@ -6783,11 +6809,17 @@
         "64ce2b5e145addea78b4f90fac00dbd05758de4c249c39cc6575b6e027a0ddb5",
         "7dc27e391c6a0cc4456456e5b5f738469daff7456dfa0c4df7b41e3eb6bb1764"
       ],
-      "excised_valid_records": [],
-      "verified_against_cached_trva_run": true
+      "excised_valid_records": []
     },
     {
       "seed": 5,
+      "manifest_sha256": "6eb416bf5401915f8a6be83d03dbe7bcce096ea904377a7bf4df1c98fed3b375",
+      "overlap_count": 0,
+      "pred_arrays_sha256": {
+        "full": "2ae1e8508085be7dbeb982c21ce4e34d7f4c870a66b66688d8903eab0dcbf4d3",
+        "maplight": "c06383fb3a6e4997395caeebeecfb258311fc6bdcd5396f4ea4afbcbc086c03d",
+        "physonly": "b1a23db61dadc2544f4410dd87db779c2da06093192b4e1345a2e4381479cdc2"
+      },
       "n_train_raw": 457,
       "n_train_fitted": 451,
       "n_excised_train": 6,
@@ -8446,8 +8478,7 @@
             "first_block_inchikey"
           ]
         }
-      ],
-      "verified_against_cached_trva_run": true
+      ]
     }
   ]
 }

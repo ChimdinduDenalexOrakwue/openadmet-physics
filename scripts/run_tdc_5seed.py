@@ -12,11 +12,28 @@ Supports two strictly separated evaluation protocols (`--mode`):
     all canonical SMILES, neutral connectivity SMILES, and union first-block InChIKey test
     overlaps from BOTH `train` AND `valid` partitions across Seeds 1-5 (asserting exact
     0/0/0 post-clean overlap in both partitions while leaving the locked official test
-    split n=132 untouched) and emitting `herg_clean_trva_fitted_row_ids.json`.
+    split n=132 untouched) and emitting cryptographically bound fit-time provenance in both
+    the `.npz` prediction archives and `herg_clean_trva_fitted_row_ids.json`.
 
-Unrounded per-seed metrics are used to compute exact population standard deviations
-(`ddof=0`) BEFORE rounding to 4 decimals alongside PyTDC's verbatim 3-decimal
-`admet_group.evaluate_many()` summary.
+Fit-time cryptographic provenance binding:
+  - Every seed's `gpu__*.npz` and `loc__*.npz` cache embeds `fitted_train_sha256`,
+    `fitted_valid_sha256`, `manifest_sha256`, `overlap_count`, `n_train_fitted`,
+    `n_valid_fitted`, `n_excised_train`, `n_excised_valid`, and exact fitted row positions
+    AT FIT TIME.
+  - `--phase stack` (and cache reuse in `--phase gpu`/`--phase local`) reconstructs the
+    expected split manifest BEFORE loading any `.npz` cache and refuses to load any
+    unbound or mismatched archive.
+  - The final published `herg_clean_trva_5seed_preds.npz` embeds every seed's fit-time
+    manifest hashes and `overlap_count == 0`, while `herg_clean_trva_fitted_row_ids.json`
+    records both the archive SHA-256 and per-seed prediction-array SHA-256 digests.
+
+Clean-clone TDC-only execution:
+  - When precomputed local master tables (`data/curated/master_molecules.parquet`,
+    `data/features/master_physics_3d.parquet`, `scratch/fm_cache/*`) are absent (e.g., on
+    a fresh clean clone of `openadmet-physics`), `run_tdc_5seed.py` automatically falls
+    back to TDC-only mode: computing deterministic 2D/3D physics descriptors and
+    pretrained foundation embeddings on the fly strictly for the selected TDC suite
+    molecules (pass `--require-master-cache` to require the full precomputed workspace).
 
 Usage:
   # Official 10-task 5-seed evaluation:
@@ -24,7 +41,7 @@ Usage:
   python scripts/run_tdc_5seed.py --mode official --phase local
   python scripts/run_tdc_5seed.py --mode official --phase stack
 
-  # Controlled hERG train+valid zero-overlap ablation (+ provenance JSON):
+  # Controlled hERG train+valid zero-overlap ablation (+ fit-time bound provenance):
   python scripts/run_tdc_5seed.py --mode clean_trva --phase gpu
   python scripts/run_tdc_5seed.py --mode clean_trva --phase local
   python scripts/run_tdc_5seed.py --mode clean_trva --phase stack
@@ -38,6 +55,7 @@ import json
 import os
 import sys
 import time
+import urllib.request
 import warnings
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -45,6 +63,11 @@ from typing import Dict, List, Optional, Tuple
 warnings.filterwarnings("ignore")
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[1]
+PROVENANCE_SCHEMA = "fit_time_bound_v2"
+
+def _require(cond: bool, msg: str = "Verification check failed") -> None:
+    if not cond:
+        raise RuntimeError(msg)
 
 TDC_SUITES = [
     {"tdc_name": "hERG", "tag": "tdc__hERG", "task": "classification", "metric": "AUROC", "higher": True, "dock": ["herg_7cn1"], "epochs": 18, "bs": 64},
@@ -60,36 +83,57 @@ TDC_SUITES = [
 ]
 
 
-def _import_pkg_modules(root: Path):
+def _import_pkg_module(root: Path, mod_name: str):
+    """Import a single internal package module without loading unrelated torch/GBDT libraries."""
+    import importlib
+
     for p in (root / "src", root):
         sp = str(p)
         if p.exists() and sp not in sys.path:
             sys.path.insert(0, sp)
-    try:
-        from openadmet_physics import (
-            curate_datasets,
-            featurizers,
-            gpu_foundation_dmpnn,
-            metrics_and_stats,
-            train_local_gbdt_and_stack,
-        )
-        return curate_datasets, featurizers, gpu_foundation_dmpnn, metrics_and_stats, train_local_gbdt_and_stack
-    except ImportError:
-        from src import (
-            curate_datasets,
-            featurizers,
-            gpu_foundation_dmpnn,
-            metrics_and_stats,
-            train_local_gbdt_and_stack,
-        )
-        return curate_datasets, featurizers, gpu_foundation_dmpnn, metrics_and_stats, train_local_gbdt_and_stack
+    for prefix in ("openadmet_physics", "src"):
+        try:
+            return importlib.import_module(f"{prefix}.{mod_name}")
+        except ImportError:
+            continue
+    raise ImportError(f"Could not import {mod_name} from openadmet_physics or src under {root}")
 
 
 def _sha256_str(s: str) -> str:
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
 
-def _filter_df_against_test(df_part, te_can_s: set, te_conn_s: set, te_ik14_s: set, curate_datasets):
+def _sha256_array_f64(arr) -> str:
+    import numpy as np
+
+    return hashlib.sha256(np.ascontiguousarray(arr, dtype=np.float64).tobytes()).hexdigest()
+
+
+def _test_key_sets(te_can: List[str], curate_datasets) -> Tuple[set, set, set]:
+    canonical_connectivity = curate_datasets.canonical_connectivity
+    inchi_key14 = curate_datasets.inchi_key14
+    te_can_s, te_conn_s, te_ik14_s = set(), set(), set()
+    for s in te_can:
+        if not s:
+            continue
+        te_can_s.add(s)
+        c = canonical_connectivity(s)
+        if c:
+            te_conn_s.add(c)
+        for k in (inchi_key14(s), inchi_key14(c) if c else None):
+            if k:
+                te_ik14_s.add(k)
+    return te_can_s, te_conn_s, te_ik14_s
+
+
+def _inspect_and_filter_df(
+    df_part,
+    te_can_s: set,
+    te_conn_s: set,
+    te_ik14_s: set,
+    curate_datasets,
+    excise_overlaps: bool,
+):
     import numpy as np
 
     canonicalize_smiles = curate_datasets.canonicalize_smiles
@@ -98,6 +142,7 @@ def _filter_df_against_test(df_part, te_can_s: set, te_conn_s: set, te_ik14_s: s
 
     fitted_pos, fitted_dids, fitted_smis, fitted_hashes, fitted_y = [], [], [], [], []
     excised = []
+    post_overlap = 0
     for pos in range(len(df_part)):
         row = df_part.iloc[pos]
         rs = row["Drug"]
@@ -109,7 +154,8 @@ def _filter_df_against_test(df_part, te_can_s: set, te_conn_s: set, te_ik14_s: s
         m_can = cs in te_can_s
         m_conn = cn in te_conn_s
         m_ik = (ik_s in te_ik14_s) or (ik_c in te_ik14_s)
-        if m_can or m_conn or m_ik:
+        is_overlap = bool(m_can or m_conn or m_ik)
+        if excise_overlaps and is_overlap:
             excised.append(
                 {
                     "split_row_pos": int(pos),
@@ -125,18 +171,22 @@ def _filter_df_against_test(df_part, te_can_s: set, te_conn_s: set, te_ik14_s: s
                 }
             )
         else:
+            if is_overlap:
+                post_overlap += 1
             fitted_pos.append(int(pos))
             fitted_dids.append(did)
             fitted_smis.append(cs)
             fitted_hashes.append(_sha256_str(cs))
             fitted_y.append(float(row["Y"]))
 
-    # Assert exact 0/0/0 post-clean overlap against locked test split
-    for cs in fitted_smis:
-        cn = canonical_connectivity(cs) if cs else None
-        ik_s = inchi_key14(cs) if cs else None
-        ik_c = inchi_key14(cn) if cn else None
-        assert not ((cs in te_can_s) or (cn in te_conn_s) or (ik_s in te_ik14_s) or (ik_c in te_ik14_s))
+    if excise_overlaps:
+        # Independently assert exact 0/0/0 post-clean overlap against locked test split
+        for cs in fitted_smis:
+            cn = canonical_connectivity(cs) if cs else None
+            ik_s = inchi_key14(cs) if cs else None
+            ik_c = inchi_key14(cn) if cn else None
+            _require(not ((cs in te_can_s) or (cn in te_conn_s) or (ik_s in te_ik14_s) or (ik_c in te_ik14_s)), "Residual test overlap detected after clean_trva excision!")
+        _require(post_overlap == 0, 'Check failed: post_overlap == 0')
 
     return (
         fitted_smis,
@@ -145,6 +195,7 @@ def _filter_df_against_test(df_part, te_can_s: set, te_conn_s: set, te_ik14_s: s
             "n_raw": int(len(df_part)),
             "n_fitted": int(len(fitted_pos)),
             "n_excised": int(len(excised)),
+            "post_overlap_count": int(post_overlap),
             "fitted_row_positions": fitted_pos,
             "fitted_drug_ids": fitted_dids,
             "fitted_can_smiles_sha256": fitted_hashes,
@@ -154,12 +205,114 @@ def _filter_df_against_test(df_part, te_can_s: set, te_conn_s: set, te_ik14_s: s
     )
 
 
+def _compute_fit_binding(mode: str, seed: int, tr_prov: dict, va_prov: dict) -> dict:
+    import numpy as np
+
+    n_tr = int(tr_prov["n_fitted"])
+    n_va = int(va_prov["n_fitted"])
+    exc_tr = int(tr_prov["n_excised"])
+    exc_va = int(va_prov["n_excised"])
+    ov = int(tr_prov["post_overlap_count"] + va_prov["post_overlap_count"])
+    tr_sha = str(tr_prov["manifest_sha256"])
+    va_sha = str(va_prov["manifest_sha256"])
+    man_sha = _sha256_str(
+        f"schema={PROVENANCE_SCHEMA}|mode={mode}|seed={seed}|"
+        f"n_tr={n_tr}|n_va={n_va}|exc_tr={exc_tr}|exc_va={exc_va}|ov={ov}|"
+        f"tr={tr_sha}|va={va_sha}"
+    )
+    return {
+        "provenance_schema": PROVENANCE_SCHEMA,
+        "mode": mode,
+        "seed": int(seed),
+        "n_train_fitted": n_tr,
+        "n_valid_fitted": n_va,
+        "n_excised_train": exc_tr,
+        "n_excised_valid": exc_va,
+        "overlap_count": ov,
+        "fitted_train_sha256": tr_sha,
+        "fitted_valid_sha256": va_sha,
+        "manifest_sha256": man_sha,
+        "fitted_train_row_positions": np.array(tr_prov["fitted_row_positions"], dtype=np.int64),
+        "fitted_valid_row_positions": np.array(va_prov["fitted_row_positions"], dtype=np.int64),
+    }
+
+
+def _binding_to_npz_kwargs(binding: dict) -> dict:
+    import numpy as np
+
+    return {
+        "provenance_schema": np.array(binding["provenance_schema"]),
+        "fitted_train_sha256": np.array(binding["fitted_train_sha256"]),
+        "fitted_valid_sha256": np.array(binding["fitted_valid_sha256"]),
+        "manifest_sha256": np.array(binding["manifest_sha256"]),
+        "overlap_count": np.array([binding["overlap_count"]], dtype=np.int64),
+        "n_train_fitted": np.array([binding["n_train_fitted"]], dtype=np.int64),
+        "n_valid_fitted": np.array([binding["n_valid_fitted"]], dtype=np.int64),
+        "n_excised_train": np.array([binding["n_excised_train"]], dtype=np.int64),
+        "n_excised_valid": np.array([binding["n_excised_valid"]], dtype=np.int64),
+        "fitted_train_row_positions": binding["fitted_train_row_positions"],
+        "fitted_valid_row_positions": binding["fitted_valid_row_positions"],
+    }
+
+
+def _verify_npz_fit_binding(npz_path: Path, expected: dict, require_zero_overlap: bool) -> None:
+    import numpy as np
+
+    if not npz_path.exists():
+        raise FileNotFoundError(f"Missing cached prediction archive: {npz_path}")
+    z = np.load(npz_path, allow_pickle=False)
+    req_keys = (
+        "fitted_train_sha256",
+        "fitted_valid_sha256",
+        "manifest_sha256",
+        "overlap_count",
+        "n_train_fitted",
+        "n_valid_fitted",
+        "n_excised_train",
+        "n_excised_valid",
+        "fitted_train_row_positions",
+        "fitted_valid_row_positions",
+    )
+    missing = [k for k in req_keys if k not in z.files]
+    if missing:
+        raise RuntimeError(
+            f"Refusing to load unbound cache {npz_path.name}: missing fit-time provenance keys {missing}. "
+            "Re-run --phase gpu / --phase local with --overwrite to generate cryptographically bound caches."
+        )
+    got_tr_sha = str(z["fitted_train_sha256"].item())
+    got_va_sha = str(z["fitted_valid_sha256"].item())
+    got_man_sha = str(z["manifest_sha256"].item())
+    got_ov = int(z["overlap_count"].reshape(-1)[0])
+    got_ntr = int(z["n_train_fitted"].reshape(-1)[0])
+    got_nva = int(z["n_valid_fitted"].reshape(-1)[0])
+    got_etr = int(z["n_excised_train"].reshape(-1)[0])
+    got_eva = int(z["n_excised_valid"].reshape(-1)[0])
+    if got_tr_sha != expected["fitted_train_sha256"]:
+        raise RuntimeError(f"Fit-time train manifest SHA-256 mismatch in {npz_path.name}: {got_tr_sha} != {expected['fitted_train_sha256']}")
+    if got_va_sha != expected["fitted_valid_sha256"]:
+        raise RuntimeError(f"Fit-time valid manifest SHA-256 mismatch in {npz_path.name}: {got_va_sha} != {expected['fitted_valid_sha256']}")
+    if got_man_sha != expected["manifest_sha256"]:
+        raise RuntimeError(f"Fit-time combined manifest SHA-256 mismatch in {npz_path.name}: {got_man_sha} != {expected['manifest_sha256']}")
+    if got_ov != expected["overlap_count"] or (require_zero_overlap and got_ov != 0):
+        raise RuntimeError(f"Fit-time overlap_count mismatch in {npz_path.name}: {got_ov} != {expected['overlap_count']}")
+    if got_ntr != expected["n_train_fitted"] or got_nva != expected["n_valid_fitted"]:
+        raise RuntimeError(
+            f"Fit-time row count mismatch in {npz_path.name}: ({got_ntr},{got_nva}) != ({expected['n_train_fitted']},{expected['n_valid_fitted']})"
+        )
+    if got_etr != expected["n_excised_train"] or got_eva != expected["n_excised_valid"]:
+        raise RuntimeError(
+            f"Fit-time excised count mismatch in {npz_path.name}: ({got_etr},{got_eva}) != ({expected['n_excised_train']},{expected['n_excised_valid']})"
+        )
+    if not np.array_equal(z["fitted_train_row_positions"], expected["fitted_train_row_positions"]):
+        raise RuntimeError(f"Fit-time fitted_train_row_positions mismatch in {npz_path.name}")
+    if not np.array_equal(z["fitted_valid_row_positions"], expected["fitted_valid_row_positions"]):
+        raise RuntimeError(f"Fit-time fitted_valid_row_positions mismatch in {npz_path.name}")
+
+
 def _build_split_data(group, cfg: dict, seed: int, mode: str, curate_datasets):
     import numpy as np
 
     canonicalize_smiles = curate_datasets.canonicalize_smiles
-    canonical_connectivity = curate_datasets.canonical_connectivity
-    inchi_key14 = curate_datasets.inchi_key14
 
     name = cfg["tdc_name"]
     bench = group.get(name)
@@ -167,26 +320,17 @@ def _build_split_data(group, cfg: dict, seed: int, mode: str, curate_datasets):
     te_can = [canonicalize_smiles(s)[0] for s in te_df["Drug"].tolist()]
     tr_raw, va_raw = group.get_train_valid_split(benchmark=name, split_type="default", seed=seed)
 
-    if mode == "clean_trva":
-        te_can_s, te_conn_s, te_ik14_s = set(), set(), set()
-        for s in te_can:
-            te_can_s.add(s)
-            c = canonical_connectivity(s) if s else None
-            if c:
-                te_conn_s.add(c)
-            for k in (inchi_key14(s), inchi_key14(c) if c else None):
-                if k:
-                    te_ik14_s.add(k)
-        tr_can, tr_y, tr_prov = _filter_df_against_test(tr_raw, te_can_s, te_conn_s, te_ik14_s, curate_datasets)
-        va_can, va_y, va_prov = _filter_df_against_test(va_raw, te_can_s, te_conn_s, te_ik14_s, curate_datasets)
-        n_exc_tr, n_exc_va = tr_prov["n_excised"], va_prov["n_excised"]
-    else:
-        tr_can = [canonicalize_smiles(s)[0] for s in tr_raw["Drug"].tolist()]
-        va_can = [canonicalize_smiles(s)[0] for s in va_raw["Drug"].tolist()]
-        tr_y = tr_raw["Y"].values.astype(np.float64)
-        va_y = va_raw["Y"].values.astype(np.float64)
-        n_exc_tr = n_exc_va = 0
-        tr_prov = va_prov = None
+    te_can_s, te_conn_s, te_ik14_s = _test_key_sets(te_can, curate_datasets)
+    excise = mode == "clean_trva"
+    tr_can, tr_y, tr_prov = _inspect_and_filter_df(
+        tr_raw, te_can_s, te_conn_s, te_ik14_s, curate_datasets, excise_overlaps=excise
+    )
+    va_can, va_y, va_prov = _inspect_and_filter_df(
+        va_raw, te_can_s, te_conn_s, te_ik14_s, curate_datasets, excise_overlaps=excise
+    )
+    fit_binding = _compute_fit_binding(mode, seed, tr_prov, va_prov)
+    if excise:
+        _require(fit_binding["overlap_count"] == 0, 'Check failed: fit_binding["overlap_count"] == 0')
 
     if cfg.get("log1p", False):
         tr_y = np.log1p(np.clip(tr_y, 0.0, None))
@@ -200,11 +344,85 @@ def _build_split_data(group, cfg: dict, seed: int, mode: str, curate_datasets):
         va_y,
         te_can,
         te_df["Y"].values.astype(np.float64),
-        n_exc_tr,
-        n_exc_va,
+        tr_prov["n_excised"],
+        va_prov["n_excised"],
         tr_prov,
         va_prov,
+        fit_binding,
     )
+
+
+def _build_herg_overlap_audit(bench, curate_datasets) -> Tuple[dict, dict]:
+    import numpy as np
+
+    canonicalize_smiles = curate_datasets.canonicalize_smiles
+    canonical_connectivity = curate_datasets.canonical_connectivity
+    inchi_key14 = curate_datasets.inchi_key14
+
+    tv_df, te_df = bench["train_val"], bench["test"]
+    te_raw = te_df["Drug"].tolist()
+    te_can = [canonicalize_smiles(s)[0] for s in te_raw]
+    te_can_s, te_conn_s, te_ik14_u = _test_key_sets(te_can, curate_datasets)
+    te_ik_raw_s = {inchi_key14(s) for s in te_raw} - {None}
+
+    y_test = te_df["Y"].values.astype(np.float64)
+    locked_test_summary = {
+        "n_test": int(len(te_df)),
+        "test_can_smiles_manifest_sha256": _sha256_str("\n".join(_sha256_str(s) for s in te_can)),
+        "y_test_sha256": _sha256_array_f64(y_test),
+    }
+
+    raw_matches, union_matches = [], []
+    for idx in range(len(tv_df)):
+        row = tv_df.iloc[idx]
+        rs = row["Drug"]
+        did = None if (row["Drug_ID"] != row["Drug_ID"]) else str(row["Drug_ID"])
+        cs = canonicalize_smiles(rs)[0]
+        cn = canonical_connectivity(cs) if cs else None
+        raw_ik = inchi_key14(rs)
+        des_ik = inchi_key14(cs) if cs else None
+        cn_ik = inchi_key14(cn) if cn else None
+        m_raw = raw_ik in te_ik_raw_s
+        m_can = cs in te_can_s
+        m_conn = cn in te_conn_s
+        m_union_ik = (des_ik in te_ik14_u) or (cn_ik in te_ik14_u)
+        if m_raw:
+            raw_matches.append(
+                {
+                    "train_val_row_idx": int(idx),
+                    "drug_id": did,
+                    "raw_ik14": raw_ik,
+                    "can_smiles_sha256": _sha256_str(cs),
+                }
+            )
+        if m_can or m_conn or m_union_ik:
+            union_matches.append(
+                {
+                    "train_val_row_idx": int(idx),
+                    "drug_id": did,
+                    "can_smiles_sha256": _sha256_str(cs),
+                    "raw_ik14": raw_ik,
+                    "desalted_ik14": des_ik,
+                    "matched_canonical": bool(m_can),
+                    "matched_neutral_connectivity": bool(m_conn),
+                    "matched_raw_undesalted_ik14": bool(m_raw),
+                    "matched_union_desalted_ik14": bool(m_union_ik),
+                }
+            )
+
+    overlap_audit = {
+        "n_train_val": int(len(tv_df)),
+        "raw_undesalted_first_block_inchikey_overlap": f"{len(raw_matches)}/{len(tv_df)}",
+        "three_key_union_overlap": f"{len(union_matches)}/{len(tv_df)}",
+        "note": (
+            "Raw (undesalted) RDKit first-block InChIKey matches 6/523 train_val rows against locked test; "
+            "the desalted 3-key union (canonical SMILES + neutral connectivity SMILES + union first-block InChIKey) "
+            "matches 7/523 rows (the 7th match is CLOFILIUM row 87 vs CLOFILIUM PHOSPHATE test row 52, unified upon desalting)."
+        ),
+        "raw_undesalted_ik14_matches": raw_matches,
+        "three_key_union_matches": union_matches,
+    }
+    return locked_test_summary, overlap_audit
 
 
 def _select_suites(mode: str, suite_filter: Optional[set]) -> List[dict]:
@@ -217,7 +435,126 @@ def _select_suites(mode: str, suite_filter: Optional[set]) -> List[dict]:
     return suites
 
 
-def run_gpu(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter: Optional[set] = None):
+def _ensure_chemeleon_ckpt(fm_cache: Path, fallback_cache: Path) -> Path:
+    for cand in (fm_cache / "chemeleon_mp.pt", fallback_cache / "chemeleon_mp.pt"):
+        if cand.exists():
+            return cand
+    fallback_cache.mkdir(parents=True, exist_ok=True)
+    dst = fallback_cache / "chemeleon_mp.pt"
+    print(f"  [TDC-ONLY] Downloading MIT CheMeleon checkpoint -> {dst} ...", flush=True)
+    urllib.request.urlretrieve("https://zenodo.org/records/15460715/files/chemeleon_mp.pt", dst)
+    return dst
+
+
+def _ensure_tdc_only_physics(all_smis: List[str], fallback_cache: Path, physics_features) -> "pd.DataFrame":
+    import pandas as pd
+
+    fallback_cache.mkdir(parents=True, exist_ok=True)
+    phys_p = fallback_cache / "physics_3d.parquet"
+    existing_df = pd.read_parquet(phys_p) if phys_p.exists() else None
+    have = set(existing_df["can_smiles"].tolist()) if existing_df is not None else set()
+    missing = [s for s in all_smis if s not in have]
+    if missing:
+        print(f"  [TDC-ONLY] Computing deterministic 144-d 2D/3D physics for {len(missing)} molecules...", flush=True)
+        new_df = physics_features.compute_physics_dataframe(missing, do_3d=True, n_workers=4)
+        merged = pd.concat([existing_df, new_df], ignore_index=True) if existing_df is not None else new_df
+        merged = merged.drop_duplicates("can_smiles").reset_index(drop=True)
+        merged.to_parquet(phys_p, index=False)
+        return merged
+    return existing_df
+
+
+def _ensure_tdc_only_fm_embeddings(all_smis: List[str], ckpt_p: Path, fallback_cache: Path, gfd) -> Tuple["np.ndarray", List["np.ndarray"]]:
+    """Compute structure-pretrained foundation embeddings on the fly for clean-clone TDC-only mode."""
+    import numpy as np
+    import torch
+    from chemprop import featurizers as cp_feat
+    from chemprop import nn as cp_nn
+    from chemprop.data import BatchMolGraph
+    from rdkit import Chem
+
+    fallback_cache.mkdir(parents=True, exist_ok=True)
+    key_sha = _sha256_str("\n".join(all_smis))[:16]
+    cache_p = fallback_cache / f"fm_embs_{key_sha}.npz"
+    if cache_p.exists():
+        z = np.load(cache_p)
+        blocks = [z[k].astype(np.float32) for k in ("E_cm", "E_mf", "E_cb") if k in z.files]
+        return np.hstack(blocks).astype(np.float32), blocks
+
+    # 1. CheMeleon 2048-d graph embeddings (always available locally with chemprop + chemeleon_mp.pt)
+    print(f"  [TDC-ONLY] Extracting CheMeleon (2048d) embeddings for {len(all_smis)} molecules ({gfd.DEVICE})...", flush=True)
+    ckpt = torch.load(ckpt_p, map_location="cpu", weights_only=True)
+    mp_enc = cp_nn.BondMessagePassing(**ckpt["hyper_parameters"])
+    mp_enc.load_state_dict(ckpt["state_dict"])
+    agg = cp_nn.MeanAggregation()
+    mp_enc = mp_enc.to(gfd.DEVICE).eval()
+    featurizer = cp_feat.SimpleMoleculeMolGraphFeaturizer()
+    mgs = [featurizer(Chem.MolFromSmiles(s)) for s in all_smis]
+    embs = []
+    with torch.no_grad():
+        for i in range(0, len(all_smis), 512):
+            bmg = BatchMolGraph(mgs[i : i + 512])
+            bmg.to(device=gfd.DEVICE)
+            embs.append(agg(mp_enc(bmg), bmg.batch).float().cpu().numpy())
+    E_cm = gfd.sanitize(np.vstack(embs))
+    del mp_enc, mgs, embs
+    gfd.sync_and_clear()
+
+    save_kw = {"E_cm": E_cm}
+    blocks = [E_cm]
+
+    # 2. Optional HuggingFace encoders (MoLFormer-XL 768d + ChemBERTa-77M-MLM 384d) if reachable
+    def _try_hf(model_name: str, batch_size: int, trust_remote: bool):
+        from transformers import AutoModel, AutoTokenizer
+
+        print(f"  [TDC-ONLY] Extracting {model_name} embeddings for {len(all_smis)} molecules ({gfd.DEVICE})...", flush=True)
+        tok = AutoTokenizer.from_pretrained(model_name, trust_remote_code=trust_remote)
+        mod = (
+            AutoModel.from_pretrained(model_name, trust_remote_code=trust_remote, deterministic_eval=True)
+            if trust_remote
+            else AutoModel.from_pretrained(model_name)
+        )
+        mod = mod.to(gfd.DEVICE).eval()
+        use_amp = gfd.DEVICE.type in ("cuda", "mps") and not trust_remote
+        out_l = []
+        with torch.no_grad():
+            for i in range(0, len(all_smis), batch_size):
+                batch = all_smis[i : i + batch_size]
+                enc = tok(batch, padding=True, truncation=True, max_length=202, return_tensors="pt").to(gfd.DEVICE)
+                with torch.amp.autocast(gfd.DEVICE.type, dtype=torch.float16, enabled=use_amp):
+                    hs = mod(**enc).last_hidden_state.float()
+                mask = enc["attention_mask"].unsqueeze(-1).float()
+                pooled = (hs * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1e-6)
+                out_l.append(pooled.cpu().numpy())
+        arr = gfd.sanitize(np.vstack(out_l))
+        del mod, tok, out_l
+        gfd.sync_and_clear()
+        return arr
+
+    for key, mname, bs, tr_code in [
+        ("E_mf", "ibm/MoLFormer-XL-both-10pct", 256, True),
+        ("E_cb", "DeepChem/ChemBERTa-77M-MLM", 512, False),
+    ]:
+        try:
+            arr = _try_hf(mname, bs, tr_code)
+            save_kw[key] = arr
+            blocks.append(arr)
+        except Exception as exc:
+            print(f"  [TDC-ONLY] Note: skipping optional encoder {mname} ({type(exc).__name__}: {exc})", flush=True)
+
+    np.savez_compressed(cache_p, **save_kw)
+    return np.hstack(blocks).astype(np.float32), blocks
+
+
+def run_gpu(
+    root: Path,
+    tdc_data: Path,
+    out_dir: Path,
+    mode: str,
+    suite_filter: Optional[set] = None,
+    overwrite: bool = False,
+    require_master_cache: bool = False,
+):
     os.environ["OMP_NUM_THREADS"] = "1"
     os.environ["OPENBLAS_NUM_THREADS"] = "1"
     os.environ["MKL_NUM_THREADS"] = "1"
@@ -232,36 +569,81 @@ def run_gpu(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter: 
     from sklearn.preprocessing import RobustScaler
     from tdc.benchmark_group import admet_group
 
-    curate_datasets, _, gfd, _, _ = _import_pkg_modules(root)
+    curate_datasets = _import_pkg_module(root, "curate_datasets")
+    gfd = _import_pkg_module(root, "gpu_foundation_dmpnn")
+    physics_features = _import_pkg_module(root, "physics_features")
     canonicalize_smiles = curate_datasets.canonicalize_smiles
     RDLogger.DisableLog("rdApp.*")
 
     cur_dir = root / "data" / "curated"
     feat_dir = root / "data" / "features"
     fm_cache = root / "scratch" / "fm_cache"
+    tdc_only_cache = out_dir / "tdc_only_cache"
     cache_dir = out_dir / ("cache_herg_trva" if mode == "clean_trva" else "cache")
     cache_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"[TDC 5-SEED GPU | mode={mode}] device={gfd.DEVICE}", flush=True)
     group = admet_group(path=str(tdc_data))
-    master_df = pd.read_parquet(cur_dir / "master_molecules.parquet")
-    phys_df = pd.read_parquet(feat_dir / "master_physics_3d.parquet")
-    all_smis = master_df["can_smiles"].tolist()
-    smi_to_idx = {s: i for i, s in enumerate(all_smis)}
-    phys_cols = [c for c in phys_df.columns if c not in ("mol_id", "can_smiles", "_valid")]
-    phys_aligned = master_df[["can_smiles"]].merge(
-        phys_df[["can_smiles"] + phys_cols], on="can_smiles", how="left"
-    )
-    X_PHYS_ALL = gfd.sanitize(phys_aligned[phys_cols].values)
+    suites = _select_suites(mode, suite_filter)
 
-    E_FM_ALL = np.hstack(
-        [
-            np.load(fm_cache / "emb_chemeleon.npy").astype(np.float32),
-            np.load(fm_cache / "emb_molformer.npy").astype(np.float32),
-            np.load(fm_cache / "emb_chemberta.npy").astype(np.float32),
-        ]
-    ).astype(np.float32)
-    ckpt = torch.load(fm_cache / "chemeleon_mp.pt", map_location="cpu", weights_only=True)
+    master_paths = [
+        cur_dir / "master_molecules.parquet",
+        feat_dir / "master_physics_3d.parquet",
+        fm_cache / "emb_chemeleon.npy",
+        fm_cache / "emb_molformer.npy",
+        fm_cache / "emb_chemberta.npy",
+        fm_cache / "chemeleon_mp.pt",
+    ]
+    has_master_cache = all(p.exists() for p in master_paths)
+    if require_master_cache and not has_master_cache:
+        missing = [str(p) for p in master_paths if not p.exists()]
+        raise FileNotFoundError(
+            f"--require-master-cache set, but required local precomputed files are missing: {missing}"
+        )
+
+    if has_master_cache:
+        master_df = pd.read_parquet(cur_dir / "master_molecules.parquet")
+        phys_df = pd.read_parquet(feat_dir / "master_physics_3d.parquet")
+        all_smis = master_df["can_smiles"].tolist()
+        smi_to_idx = {s: i for i, s in enumerate(all_smis)}
+        phys_cols = [c for c in phys_df.columns if c not in ("mol_id", "can_smiles", "_valid")]
+        phys_aligned = master_df[["can_smiles"]].merge(
+            phys_df[["can_smiles"] + phys_cols], on="can_smiles", how="left"
+        )
+        X_PHYS_ALL = gfd.sanitize(phys_aligned[phys_cols].values)
+        E_FM_ALL = np.hstack(
+            [
+                np.load(fm_cache / "emb_chemeleon.npy").astype(np.float32),
+                np.load(fm_cache / "emb_molformer.npy").astype(np.float32),
+                np.load(fm_cache / "emb_chemberta.npy").astype(np.float32),
+            ]
+        ).astype(np.float32)
+        ckpt_p = fm_cache / "chemeleon_mp.pt"
+    else:
+        print(
+            "[TDC-ONLY CLEAN-CLONE MODE] Optional local master_molecules.parquet / fm_cache not present; "
+            "running self-contained TDC-only featurization & embedding extraction for selected suites.",
+            flush=True,
+        )
+        union_smis_set = set()
+        for cfg in suites:
+            b = group.get(cfg["tdc_name"])
+            for s in b["train_val"]["Drug"].tolist() + b["test"]["Drug"].tolist():
+                cs = canonicalize_smiles(s)[0]
+                if cs:
+                    union_smis_set.add(cs)
+        all_smis = sorted(union_smis_set)
+        smi_to_idx = {s: i for i, s in enumerate(all_smis)}
+        phys_df = _ensure_tdc_only_physics(all_smis, tdc_only_cache, physics_features)
+        phys_cols = [c for c in phys_df.columns if c not in ("mol_id", "can_smiles", "_valid")]
+        phys_aligned = pd.DataFrame({"can_smiles": all_smis}).merge(
+            phys_df[["can_smiles"] + phys_cols], on="can_smiles", how="left"
+        )
+        X_PHYS_ALL = gfd.sanitize(phys_aligned[phys_cols].values)
+        ckpt_p = _ensure_chemeleon_ckpt(fm_cache, tdc_only_cache)
+        E_FM_ALL, _ = _ensure_tdc_only_fm_embeddings(all_smis, ckpt_p, tdc_only_cache, gfd)
+
+    ckpt = torch.load(ckpt_p, map_location="cpu", weights_only=True)
     chemeleon_hp, chemeleon_sd = ckpt["hyper_parameters"], ckpt["state_dict"]
     featurizer = cp_feat.SimpleMoleculeMolGraphFeaturizer()
 
@@ -411,7 +793,7 @@ def run_gpu(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter: 
         gfd.sync_and_clear()
         return best_va.astype(np.float64), tp
 
-    for cfg in _select_suites(mode, suite_filter):
+    for cfg in suites:
         name = cfg["tdc_name"]
         bench = group.get(name)
         all_suite_smis = sorted(
@@ -422,13 +804,14 @@ def run_gpu(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter: 
         t0 = time.time()
         for seed in [1, 2, 3, 4, 5]:
             out_p = cache_dir / f"gpu__{name}__{mode}__s{seed}.npz"
-            if out_p.exists():
+            _, tr_can, tr_y, va_can, va_y, te_can, _, n_exc_tr, n_exc_va, _, _, fit_binding = _build_split_data(
+                group, cfg, seed, mode, curate_datasets
+            )
+            if (not overwrite) and out_p.exists():
+                _verify_npz_fit_binding(out_p, fit_binding, require_zero_overlap=(mode == "clean_trva"))
                 continue
             if mg_cache is None:
                 mg_cache = {s: featurizer(Chem.MolFromSmiles(s)) for s in all_suite_smis}
-            _, tr_can, tr_y, va_can, va_y, te_can, _, n_exc_tr, n_exc_va, _, _ = _build_split_data(
-                group, cfg, seed, mode, curate_datasets
-            )
             tr_idx = np.array([smi_to_idx[s] for s in tr_can], dtype=int)
             va_idx = np.array([smi_to_idx[s] for s in va_can], dtype=int)
             te_idx = np.array([smi_to_idx[s] for s in te_can], dtype=int)
@@ -463,6 +846,7 @@ def run_gpu(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter: 
                 te_cm_phys=te_cm_ph,
                 n_exc_tr=np.array([n_exc_tr]),
                 n_exc_va=np.array([n_exc_va]),
+                **_binding_to_npz_kwargs(fit_binding),
             )
         print(f"[GPU DONE] {name:34s} ({mode:10s}) in {time.time() - t0:.1f}s", flush=True)
         del mg_cache
@@ -470,7 +854,15 @@ def run_gpu(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter: 
         gfd.sync_and_clear()
 
 
-def run_local(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter: Optional[set] = None):
+def run_local(
+    root: Path,
+    tdc_data: Path,
+    out_dir: Path,
+    mode: str,
+    suite_filter: Optional[set] = None,
+    overwrite: bool = False,
+    require_master_cache: bool = False,
+):
     os.environ["OMP_NUM_THREADS"] = "4"
     os.environ["OPENBLAS_NUM_THREADS"] = "4"
     os.environ["MKL_NUM_THREADS"] = "4"
@@ -480,36 +872,87 @@ def run_local(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter
     import pandas as pd
     import xgboost as xgb
     from catboost import CatBoostClassifier, CatBoostRegressor
+    from sklearn.decomposition import TruncatedSVD
     from sklearn.ensemble import ExtraTreesClassifier, ExtraTreesRegressor
     from sklearn.linear_model import LogisticRegression, Ridge
     from sklearn.preprocessing import RobustScaler
     from sklearn.svm import SVC, SVR
     from tdc.benchmark_group import admet_group
 
-    curate_datasets, featurizers, _, _, tls = _import_pkg_modules(root)
+    curate_datasets = _import_pkg_module(root, "curate_datasets")
+    featurizers = _import_pkg_module(root, "featurizers")
+    physics_features = _import_pkg_module(root, "physics_features")
+    tls = _import_pkg_module(root, "train_local_gbdt_and_stack")
     canonicalize_smiles = curate_datasets.canonicalize_smiles
     smiles_to_maplight_fp = featurizers.smiles_to_maplight_fp
     smiles_to_rdkit2d_mqn = featurizers.smiles_to_rdkit2d_mqn
 
     feat_dir = root / "data" / "features"
     gpu_out = root / "data" / "gpu_out"
+    tdc_only_cache = out_dir / "tdc_only_cache"
     cache_dir = out_dir / ("cache_herg_trva" if mode == "clean_trva" else "cache")
     cache_dir.mkdir(parents=True, exist_ok=True)
     group = admet_group(path=str(tdc_data))
+    suites = _select_suites(mode, suite_filter)
+
+    phys_master_p = feat_dir / "master_physics_3d.parquet"
+    if require_master_cache and not phys_master_p.exists():
+        raise FileNotFoundError(f"--require-master-cache set, but {phys_master_p} is missing.")
 
     tables = {}
-    phys_df = pd.read_parquet(feat_dir / "master_physics_3d.parquet")
+    if phys_master_p.exists():
+        phys_df = pd.read_parquet(phys_master_p)
+    else:
+        union_smis = sorted(
+            {
+                canonicalize_smiles(s)[0]
+                for cfg in suites
+                for s in (group.get(cfg["tdc_name"])["train_val"]["Drug"].tolist() + group.get(cfg["tdc_name"])["test"]["Drug"].tolist())
+                if canonicalize_smiles(s)[0]
+            }
+        )
+        phys_df = _ensure_tdc_only_physics(union_smis, tdc_only_cache, physics_features)
     tables["physics"] = (
         phys_df[[c for c in phys_df.columns if c not in ("mol_id", "_valid")]]
         .drop_duplicates("can_smiles")
         .set_index("can_smiles")
     )
-    tables["xtb"] = pd.read_parquet(feat_dir / "xtb_qm_fukui.parquet").drop_duplicates("can_smiles").set_index("can_smiles")
-    tables["fm_svd"] = pd.read_parquet(gpu_out / "foundation_svd.parquet").drop_duplicates("can_smiles").set_index("can_smiles")
+    xtb_p = feat_dir / "xtb_qm_fukui.parquet"
+    if xtb_p.exists():
+        tables["xtb"] = pd.read_parquet(xtb_p).drop_duplicates("can_smiles").set_index("can_smiles")
+    fm_svd_p = gpu_out / "foundation_svd.parquet"
+    if fm_svd_p.exists():
+        tables["fm_svd"] = pd.read_parquet(fm_svd_p).drop_duplicates("can_smiles").set_index("can_smiles")
     for dp in sorted(feat_dir.glob("vina_*.parquet")):
         tables[f"dock_{dp.stem.replace('vina_', '')}"] = (
             pd.read_parquet(dp).drop_duplicates("can_smiles").set_index("can_smiles")
         )
+
+    # Optional clean-clone TDC-only embedding cache for strictly train-only SVD when foundation_svd.parquet is absent
+    tdc_only_fm_map = None
+    tdc_only_fm_blocks = None
+    if "fm_svd" not in tables:
+        fm_files = sorted(tdc_only_cache.glob("fm_embs_*.npz"))
+        if fm_files:
+            # Build lookup matching union_smis if available
+            union_smis = sorted(
+                {
+                    canonicalize_smiles(s)[0]
+                    for cfg in suites
+                    for s in (group.get(cfg["tdc_name"])["train_val"]["Drug"].tolist() + group.get(cfg["tdc_name"])["test"]["Drug"].tolist())
+                    if canonicalize_smiles(s)[0]
+                }
+            )
+            key_sha = _sha256_str("\n".join(union_smis))[:16]
+            cand_fm = tdc_only_cache / f"fm_embs_{key_sha}.npz"
+            if cand_fm.exists():
+                fz = np.load(cand_fm)
+                tdc_only_fm_blocks = [
+                    (fz[k].astype(np.float32), nc)
+                    for k, nc in [("E_cm", 128), ("E_mf", 96), ("E_cb", 64)]
+                    if k in fz.files
+                ]
+                tdc_only_fm_map = {s: i for i, s in enumerate(union_smis)}
 
     def fit_tab(kind, Xtr, ytr, Xva, yva, Xte, task, n_tr, seed):
         is_small = n_tr < 1600
@@ -614,7 +1057,7 @@ def run_local(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter
             return m.predict(Xva), m.predict(Xte)
         raise ValueError(kind)
 
-    for cfg in _select_suites(mode, suite_filter):
+    for cfg in suites:
         name, task = cfg["tdc_name"], cfg["task"]
         bench = group.get(name)
         all_smis = sorted(
@@ -627,7 +1070,11 @@ def run_local(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter
 
         for seed in [1, 2, 3, 4, 5]:
             out_p = cache_dir / f"loc__{name}__{mode}__s{seed}.npz"
-            if out_p.exists():
+            _, tr_can, tr_y, va_can, va_y, te_can, te_y, n_exc_tr, n_exc_va, _, _, fit_binding = _build_split_data(
+                group, cfg, seed, mode, curate_datasets
+            )
+            if (not overwrite) and out_p.exists():
+                _verify_npz_fit_binding(out_p, fit_binding, require_zero_overlap=(mode == "clean_trva"))
                 continue
             if not fp_cache_ready:
                 pos_map = {s: i for i, s in enumerate(all_smis)}
@@ -636,9 +1083,6 @@ def run_local(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter
                 rdk_all = np.nan_to_num(rdk_all, nan=0.0, posinf=0.0, neginf=0.0)
                 fp_cache_ready = True
 
-            _, tr_can, tr_y, va_can, va_y, te_can, te_y, n_exc_tr, n_exc_va, _, _ = _build_split_data(
-                group, cfg, seed, mode, curate_datasets
-            )
             tr_u = np.array([pos_map[s] for s in tr_can], dtype=int)
             va_u = np.array([pos_map[s] for s in va_can], dtype=int)
             te_u = np.array([pos_map[s] for s in te_can], dtype=int)
@@ -652,21 +1096,41 @@ def run_local(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter
             po_tr, po_va, po_te = [], [], []
             ex_tr, ex_va, ex_te = [], [], []
             dn_tr, dn_va, dn_te = [rdk_all[tr_u]], [rdk_all[va_u]], [rdk_all[te_u]]
+            # Admit optional xTB/docking blocks strictly by TRAINING split coverage (c1 >= 0.85; zero val/test peeking!)
             for blk_name in ["physics", "xtb"] + [f"dock_{d}" for d in cfg.get("dock", [])]:
                 if blk_name not in tables:
                     continue
                 b1, c1 = tls.align_table(tables[blk_name], tr_can)
-                b2, c2 = tls.align_table(tables[blk_name], va_can)
-                b3, c3 = tls.align_table(tables[blk_name], te_can)
-                if blk_name == "physics" or (c1 >= 0.85 and c2 >= 0.85 and c3 >= 0.85):
+                if blk_name == "physics" or c1 >= 0.85:
+                    b2, _ = tls.align_table(tables[blk_name], va_can)
+                    b3, _ = tls.align_table(tables[blk_name], te_can)
                     po_tr.append(b1); po_va.append(b2); po_te.append(b3)
                     ex_tr.append(b1); ex_va.append(b2); ex_te.append(b3)
                     dn_tr.append(b1); dn_va.append(b2); dn_te.append(b3)
-            f1, _ = tls.align_table(tables["fm_svd"], tr_can)
-            f2, _ = tls.align_table(tables["fm_svd"], va_can)
-            f3, _ = tls.align_table(tables["fm_svd"], te_can)
-            ex_tr.append(f1); ex_va.append(f2); ex_te.append(f3)
-            dn_tr.append(f1); dn_va.append(f2); dn_te.append(f3)
+
+            if "fm_svd" in tables:
+                f1, _ = tls.align_table(tables["fm_svd"], tr_can)
+                f2, _ = tls.align_table(tables["fm_svd"], va_can)
+                f3, _ = tls.align_table(tables["fm_svd"], te_can)
+                ex_tr.append(f1); ex_va.append(f2); ex_te.append(f3)
+                dn_tr.append(f1); dn_va.append(f2); dn_te.append(f3)
+            elif tdc_only_fm_blocks is not None and tdc_only_fm_map is not None:
+                # Fit strictly train-only TruncatedSVD on on-the-fly embeddings in clean-clone mode
+                tr_fm_i = np.array([tdc_only_fm_map[s] for s in tr_can], dtype=int)
+                va_fm_i = np.array([tdc_only_fm_map[s] for s in va_can], dtype=int)
+                te_fm_i = np.array([tdc_only_fm_map[s] for s in te_can], dtype=int)
+                z1_l, z2_l, z3_l = [], [], []
+                for arr_b, n_comp in tdc_only_fm_blocks:
+                    A_tr = arr_b[tr_fm_i]
+                    mu = A_tr.mean(axis=0, keepdims=True)
+                    nc = min(n_comp, A_tr.shape[0] - 1, A_tr.shape[1] - 1)
+                    svd = TruncatedSVD(n_components=nc, random_state=42)
+                    z1_l.append(svd.fit_transform(A_tr - mu).astype(np.float32))
+                    z2_l.append(svd.transform(arr_b[va_fm_i] - mu).astype(np.float32))
+                    z3_l.append(svd.transform(arr_b[te_fm_i] - mu).astype(np.float32))
+                f1, f2, f3 = np.hstack(z1_l), np.hstack(z2_l), np.hstack(z3_l)
+                ex_tr.append(f1); ex_va.append(f2); ex_te.append(f3)
+                dn_tr.append(f1); dn_va.append(f2); dn_te.append(f3)
 
             X_po_tr, X_po_va, X_po_te = np.hstack(po_tr), np.hstack(po_va), np.hstack(po_te)
             X_pa_tr, X_pa_va, X_pa_te = (
@@ -682,8 +1146,7 @@ def run_local(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter
                 te_y=te_y,
                 n_train=np.array([n_tr]),
                 n_valid=np.array([len(va_can)]),
-                n_excised_train=np.array([n_exc_tr]),
-                n_excised_valid=np.array([n_exc_va]),
+                **_binding_to_npz_kwargs(fit_binding),
             )
             kw["va_ml_cb"], kw["te_ml_cb"] = fit_tab("catboost", X_ml_tr, tr_y, X_ml_va, va_y, X_ml_te, task, n_tr, seed)
             kw["va_ml_lgb"], kw["te_ml_lgb"] = fit_tab("lgbm", X_ml_tr, tr_y, X_ml_va, va_y, X_ml_te, task, n_tr, seed)
@@ -700,10 +1163,14 @@ def run_local(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter
 
 
 def run_stack(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter: Optional[set] = None):
+    import importlib.metadata
+
     import numpy as np
     from tdc.benchmark_group import admet_group
 
-    curate_datasets, _, _, metrics_mod, tls = _import_pkg_modules(root)
+    curate_datasets = _import_pkg_module(root, "curate_datasets")
+    metrics_mod = _import_pkg_module(root, "metrics_and_stats")
+    tls = _import_pkg_module(root, "train_local_gbdt_and_stack")
     PUBLISHED_TDC_BASELINES = metrics_mod.PUBLISHED_TDC_BASELINES
     compute_metric = metrics_mod.compute_metric
 
@@ -716,6 +1183,11 @@ def run_stack(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter
     bucket = "official_unmodified" if mode == "official" else "zero_leakage_trva_ablation"
     results.setdefault(bucket, {})
 
+    try:
+        pytdc_ver = importlib.metadata.version("PyTDC")
+    except Exception:
+        pytdc_ver = "unknown"
+
     for cfg in _select_suites(mode, suite_filter):
         name, task, metric, higher = cfg["tdc_name"], cfg["task"], cfg["metric"], cfg["higher"]
         use_log1p = cfg.get("log1p", False)
@@ -727,10 +1199,23 @@ def run_stack(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter
         per_seed = []
         raw_full = []
         seeds_prov = []
+        npz_binding_extra = {}
+
         for seed in [1, 2, 3, 4, 5]:
-            loc = np.load(cache_dir / f"loc__{name}__{mode}__s{seed}.npz")
-            gpu = np.load(cache_dir / f"gpu__{name}__{mode}__s{seed}.npz")
+            # Reconstruct exact split & expected fit-time manifest BEFORE loading cached predictions!
+            _, _, _, _, expected_va_y, _, _, _, _, tr_prov, va_prov, fit_binding = _build_split_data(
+                group, cfg, seed, mode, curate_datasets
+            )
+            loc_p = cache_dir / f"loc__{name}__{mode}__s{seed}.npz"
+            gpu_p = cache_dir / f"gpu__{name}__{mode}__s{seed}.npz"
+            _verify_npz_fit_binding(loc_p, fit_binding, require_zero_overlap=(mode == "clean_trva"))
+            _verify_npz_fit_binding(gpu_p, fit_binding, require_zero_overlap=(mode == "clean_trva"))
+
+            loc = np.load(loc_p, allow_pickle=False)
+            gpu = np.load(gpu_p, allow_pickle=False)
             va_y = loc["va_y"]
+            _require(len(va_y) == fit_binding["n_valid_fitted"] and np.allclose(va_y, expected_va_y, equal_nan=True), f"Validation target mismatch in {loc_p.name}")
+            _require(len(gpu["va_fm_pure"]) == fit_binding["n_valid_fitted"], f"GPU validation prediction length mismatch in {gpu_p.name}")
             vm = np.isfinite(va_y)
 
             p_gbdt_va, p_gbdt_te = tls.z_average_pillar(
@@ -780,28 +1265,50 @@ def run_stack(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter
                 te_ml = np.expm1(np.clip(te_ml, -5, 15))
                 te_po = np.expm1(np.clip(te_po, -5, 15))
 
+            te_full = np.asarray(te_full, dtype=np.float64)
+            te_ml = np.asarray(te_ml, dtype=np.float64)
+            te_po = np.asarray(te_po, dtype=np.float64)
+
             preds_full.append({tdc_key: te_full})
             preds_ml.append({tdc_key: te_ml})
             preds_po.append({tdc_key: te_po})
             sc_s = float(compute_metric(y_te_raw, te_full, metric))
             raw_full.append(sc_s)
+
+            # Embed fit-time provenance binding per seed directly into the published .npz archive
+            npz_binding_extra[f"seed_{seed}_fitted_train_sha256"] = np.array(fit_binding["fitted_train_sha256"])
+            npz_binding_extra[f"seed_{seed}_fitted_valid_sha256"] = np.array(fit_binding["fitted_valid_sha256"])
+            npz_binding_extra[f"seed_{seed}_manifest_sha256"] = np.array(fit_binding["manifest_sha256"])
+            npz_binding_extra[f"seed_{seed}_overlap_count"] = np.array([fit_binding["overlap_count"]], dtype=np.int64)
+            npz_binding_extra[f"seed_{seed}_n_train_fitted"] = np.array([fit_binding["n_train_fitted"]], dtype=np.int64)
+            npz_binding_extra[f"seed_{seed}_n_valid_fitted"] = np.array([fit_binding["n_valid_fitted"]], dtype=np.int64)
+            npz_binding_extra[f"seed_{seed}_n_excised_train"] = np.array([fit_binding["n_excised_train"]], dtype=np.int64)
+            npz_binding_extra[f"seed_{seed}_n_excised_valid"] = np.array([fit_binding["n_excised_valid"]], dtype=np.int64)
+
             seed_rec = {
                 "seed": seed,
-                "n_train": int(loc["n_train"][0]),
-                "n_valid": int(len(va_y)),
+                "n_train": int(fit_binding["n_train_fitted"]),
+                "n_valid": int(fit_binding["n_valid_fitted"]),
                 "test_score": round(sc_s, 4),
                 "test_score_unrounded": round(sc_s, 6),
+                "manifest_sha256": fit_binding["manifest_sha256"],
                 "weights": weights,
             }
             if mode == "clean_trva":
-                seed_rec["n_excised_train"] = int(loc["n_excised_train"][0])
-                seed_rec["n_excised_valid"] = int(loc["n_excised_valid"][0])
+                seed_rec["n_excised_train"] = int(fit_binding["n_excised_train"])
+                seed_rec["n_excised_valid"] = int(fit_binding["n_excised_valid"])
                 seed_rec["post_train_test_overlap"] = 0
                 seed_rec["post_valid_test_overlap"] = 0
-                _, _, _, _, _, _, _, _, _, tr_prov, va_prov = _build_split_data(group, cfg, seed, mode, curate_datasets)
                 seeds_prov.append(
                     {
                         "seed": seed,
+                        "manifest_sha256": fit_binding["manifest_sha256"],
+                        "overlap_count": 0,
+                        "pred_arrays_sha256": {
+                            "full": _sha256_array_f64(te_full),
+                            "maplight": _sha256_array_f64(te_ml),
+                            "physonly": _sha256_array_f64(te_po),
+                        },
                         "n_train_raw": tr_prov["n_raw"],
                         "n_train_fitted": tr_prov["n_fitted"],
                         "n_excised_train": tr_prov["n_excised"],
@@ -832,10 +1339,12 @@ def run_stack(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter
         npz_path = out_dir / f"{tdc_key}_{mode}_5seed_preds.npz"
         np.savez_compressed(
             npz_path,
+            provenance_schema=np.array(PROVENANCE_SCHEMA),
             y_test=y_te_raw,
             **{f"seed_{i + 1}_full": preds_full[i][tdc_key] for i in range(5)},
             **{f"seed_{i + 1}_maplight": preds_ml[i][tdc_key] for i in range(5)},
             **{f"seed_{i + 1}_physonly": preds_po[i][tdc_key] for i in range(5)},
+            **npz_binding_extra,
         )
         # Compute population SD (ddof=0) strictly on UNROUNDED per-seed scores before rounding!
         raw_arr = np.array(raw_full, dtype=np.float64)
@@ -863,17 +1372,29 @@ def run_stack(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter
         )
 
         if mode == "clean_trva" and name == "hERG":
+            locked_test_summary, overlap_audit = _build_herg_overlap_audit(bench, curate_datasets)
             prov_out = out_dir / "herg_clean_trva_fitted_row_ids.json"
             prov_obj = {
                 "benchmark": "hERG",
                 "tdc_key": tdc_key,
+                "pytdc_version": pytdc_ver,
                 "mode": "clean_trva",
+                "provenance_schema": PROVENANCE_SCHEMA,
+                "protocol_note": (
+                    "Cryptographically bound fit-time provenance tying herg_clean_trva_5seed_preds.npz "
+                    "(and its embedded per-seed fit-time manifest SHA-256 digests and overlap_count == 0) "
+                    "bidirectionally to reconstructed PyTDC admet_group train+valid zero-overlap partitions "
+                    "across Seeds 1-5 (0 post-clean canonical, neutral-connectivity, and first-block InChIKey "
+                    "overlap in both train and valid)."
+                ),
                 "preds_archive_filename": npz_path.name,
                 "preds_archive_sha256": hashlib.sha256(npz_path.read_bytes()).hexdigest(),
+                "locked_test_summary": locked_test_summary,
+                "train_val_overlap_audit": overlap_audit,
                 "per_seed_provenance": seeds_prov,
             }
             prov_out.write_text(json.dumps(prov_obj, indent=2) + "\n")
-            print(f"Saved hERG clean_trva provenance -> {prov_out}", flush=True)
+            print(f"Saved fit-time-bound hERG clean_trva provenance -> {prov_out}", flush=True)
 
     res_p.write_text(json.dumps(results, indent=2) + "\n")
     print(f"Saved 5-seed TDC results -> {res_p}", flush=True)
@@ -887,6 +1408,12 @@ def main():
     ap.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="Repository root containing data/ and scratch/")
     ap.add_argument("--tdc-data", type=Path, default=None, help="PyTDC admet_group data cache directory")
     ap.add_argument("--out-dir", type=Path, default=None, help="Output directory for caches, NPZs, and results")
+    ap.add_argument("--overwrite", action="store_true", help="Refit and overwrite existing per-seed caches")
+    ap.add_argument(
+        "--require-master-cache",
+        action="store_true",
+        help="Require precomputed data/curated/master_molecules.parquet + scratch/fm_cache instead of TDC-only fallback",
+    )
     args = ap.parse_args()
 
     root = args.root.resolve()
@@ -895,9 +1422,25 @@ def main():
     sf = set(args.suites) if args.suites else None
 
     if args.phase == "gpu":
-        run_gpu(root, tdc_data, out_dir, args.mode, sf)
+        run_gpu(
+            root,
+            tdc_data,
+            out_dir,
+            args.mode,
+            sf,
+            overwrite=args.overwrite,
+            require_master_cache=args.require_master_cache,
+        )
     elif args.phase == "local":
-        run_local(root, tdc_data, out_dir, args.mode, sf)
+        run_local(
+            root,
+            tdc_data,
+            out_dir,
+            args.mode,
+            sf,
+            overwrite=args.overwrite,
+            require_master_cache=args.require_master_cache,
+        )
     else:
         run_stack(root, tdc_data, out_dir, args.mode, sf)
 

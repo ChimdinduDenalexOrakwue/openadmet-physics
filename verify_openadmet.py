@@ -332,9 +332,11 @@ def check_live_benchmark_recomputation(ci_mode: bool = False):
     fi_p = RES / "fold_inductive_svd_sensitivity.json"
     if fi_p.exists():
         fi = json.loads(fi_p.read_text())
-        assert fi.get("median_direction_normalized_delta") == 0.0003
-        assert fi.get("median_raw_signed_delta_inductive_minus_transductive") == -0.0007
-        extra_verified.append("29-ep fold-inductive JSON")
+        assert fi.get("strictly_fold_local_tabular") is True
+        assert fi.get("median_direction_normalized_delta") == 0.0004
+        assert fi.get("median_raw_signed_delta_inductive_minus_transductive") == -0.0003
+        assert fi.get("n_inductive_ge_transductive") == 20
+        extra_verified.append("29-ep strictly fold-local JSON")
 
     tdc5_p = RES / "tdc_5seed_results.json"
     if tdc5_p.exists():
@@ -346,10 +348,12 @@ def check_live_benchmark_recomputation(ci_mode: bool = False):
     prov_p = RES / "herg_clean_trva_fitted_row_ids.json"
     if prov_p.exists():
         prov = json.loads(prov_p.read_text())
+        assert prov.get("provenance_schema") == "fit_time_bound_v2"
         assert prov["train_val_overlap_audit"]["raw_undesalted_first_block_inchikey_overlap"] == "6/523"
         assert prov["train_val_overlap_audit"]["three_key_union_overlap"] == "7/523"
         assert len(prov["per_seed_provenance"]) == 5
-        extra_verified.append("hERG tr+va provenance")
+        assert {int(sp["seed"]) for sp in prov["per_seed_provenance"]} == {1, 2, 3, 4, 5}
+        extra_verified.append("hERG fit-time-bound provenance")
 
     extra_msg = (" + " + " + ".join(extra_verified)) if extra_verified else ""
     post_mae = summary["benchmarks"]["openadmet__cyp_inhibition"]["macro_summary"]["OpenADMET_PhysNet_Full"]["macro_mae"]

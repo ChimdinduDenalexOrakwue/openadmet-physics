@@ -17,25 +17,34 @@ scaffold training fold (`folds != k`; zero validation or test structure/label pe
          are re-trained end-to-end and stacked via OOF simplex on the untouched 750-mol test set.
 
   Part B (`--part svd_all`):
-    Strictly fold-inductive TruncatedSVD (128+96+64) + fold-local `keep_fp` sensitivity
-    across ALL 17 benchmark suites (29 endpoints), re-training all SVD-dependent tabular
-    learners (`p_cb`, `p_lgb`, `p_xgb`, `p_lin`, `p_et`, `rbf`) strictly inside each fold k
-    on `folds != k`, archiving all 29 `fold_inductive__<tag>__<safe_col>.npz` files, and
-    writing `results/fold_inductive_svd_sensitivity.json` (reporting both direction-normalized
-    and raw signed deltas).
+    Strictly fold-inductive TruncatedSVD (128+96+64) + fold-local `keep_fp` + training-fold-only
+    optional feature-block (`xtb`, `dock_*`) admission (`cov_tr_fold >= 0.85`; zero validation or
+    test peeking) across ALL 17 benchmark suites (29 endpoints). Re-trains EVERY tabular learner
+    across Pillars 1-3 (`ponly`, `ml_cb`, `ml_lgb`, `p_cb`, `p_lgb`, `p_xgb`, `p_lin`, `p_et`,
+    and `rbf` when `n_eff <= 2500`) strictly inside each fold k on `folds != k` without reusing
+    any cached tabular OOF/test predictions. Pillars 4-5 (`fm_pure_mlp`, `fm_phys_mlp`,
+    `dmpnn_pure`, `dmpnn_phys`) are held fixed from `data/gpu_out/preds/` because
+    `gpu_foundation_dmpnn.py` never uses TruncatedSVD, `keep_fp`, or optional xTB/docking gating
+    and already fits all feature/target scalers strictly inside each training fold (`folds != k`).
+    Archives all 29 `fold_inductive__<tag>__<safe_col>.npz` files and writes
+    `results/fold_inductive_svd_sensitivity.json`.
 
   Part C (`--part replay`):
-    Zero-training standalone replay verifying directly from archived `.npz` arrays and JSONs:
+    100% standalone zero-training replay (ZERO `openadmet_physics` package import required; works
+    directly inside a flat downloaded GitHub Release directory OR a nested repository checkout)
+    verifying directly from archived `.npz` arrays and JSONs:
       - All 20 per-fold Hill fit records (`fold_local_hill_params.json`) match
         `openadmet__cyp_inhibition_fold_local_inductive.json`.
       - All 4 fold-local Hill + fold-inductive SVD CYP `.npz` files reproduce Macro MAE
         `0.6655`, `MA-ST-RAE 0.5666`, Macro Spearman `0.7419`, and Macro R^2 `0.5647`.
-      - All 29 fold-inductive SVD `.npz` archives reproduce all 29/29 metrics, direction-
-        normalized median `+0.0003`, raw signed median `-0.0007`, and `17/29` inductive >=
-        transductive.
+      - All 29 strictly fold-local tabular sensitivity `.npz` archives reproduce all 29/29
+        metrics and exact direction-normalized & raw signed summary medians/win counts.
 
 Usage:
-  # Replay archived predictions (no training data or GPU needed):
+  # Standalone replay inside a flat downloaded GitHub Release directory (no repo clone needed):
+  python run_fold_local_inductive_sensitivity.py --part replay --release-dir .
+
+  # Replay inside a repository checkout:
   python scripts/run_fold_local_inductive_sensitivity.py --part replay \\
       --preds-dir results/preds --inductive-dir release_assets --results-dir results
 
@@ -64,31 +73,25 @@ CONC_M = 49.5049505e-6
 PC = 4.305351369446624
 ASSAY_FLOOR_PIC50 = 2.15
 
+def _require(cond: bool, msg: str = "Verification check failed") -> None:
+    if not cond:
+        raise RuntimeError(msg)
 
-def _import_pkg_modules(root: Path):
-    """Import internal package modules seamlessly across installed package or workspace checkout."""
+
+def _import_pkg_module(root: Path, mod_name: str):
+    """Import a single internal package module without loading unrelated torch/GBDT libraries."""
+    import importlib
+
     for p in (root / "src", root):
         sp = str(p)
         if p.exists() and sp not in sys.path:
             sys.path.insert(0, sp)
-    try:
-        from openadmet_physics import (
-            curate_datasets,
-            featurizers,
-            gpu_foundation_dmpnn,
-            metrics_and_stats,
-            train_local_gbdt_and_stack,
-        )
-        return curate_datasets, featurizers, gpu_foundation_dmpnn, metrics_and_stats, train_local_gbdt_and_stack
-    except ImportError:
-        from src import (
-            curate_datasets,
-            featurizers,
-            gpu_foundation_dmpnn,
-            metrics_and_stats,
-            train_local_gbdt_and_stack,
-        )
-        return curate_datasets, featurizers, gpu_foundation_dmpnn, metrics_and_stats, train_local_gbdt_and_stack
+    for prefix in ("openadmet_physics", "src"):
+        try:
+            return importlib.import_module(f"{prefix}.{mod_name}")
+        except ImportError:
+            continue
+    raise ImportError(f"Could not import {mod_name} from openadmet_physics or src under {root}")
 
 
 def pred_hill(params, l2fc):
@@ -105,7 +108,7 @@ def build_fold_local_hill_targets(root: Path):
     import pandas as pd
     from scipy.optimize import minimize
 
-    curate_datasets, _, _, _, _ = _import_pkg_modules(root)
+    curate_datasets = _import_pkg_module(root, "curate_datasets")
     canonicalize_smiles = curate_datasets.canonicalize_smiles
 
     cur_dir = root / "data" / "curated"
@@ -223,7 +226,7 @@ def run_hill_gpu(root: Path, cache_hill: Path):
     from rdkit import Chem, RDLogger
     from sklearn.preprocessing import RobustScaler
 
-    _, _, gfd, _, _ = _import_pkg_modules(root)
+    gfd = _import_pkg_module(root, "gpu_foundation_dmpnn")
     RDLogger.DisableLog("rdApp.*")
 
     cur_dir = root / "data" / "curated"
@@ -631,7 +634,9 @@ def run_hill_local_and_stack(root: Path, cache_hill: Path):
     import numpy as np
     import pandas as pd
 
-    _, featurizers, _, metrics_mod, tls = _import_pkg_modules(root)
+    featurizers = _import_pkg_module(root, "featurizers")
+    metrics_mod = _import_pkg_module(root, "metrics_and_stats")
+    tls = _import_pkg_module(root, "train_local_gbdt_and_stack")
     smiles_to_maplight_fp = featurizers.smiles_to_maplight_fp
     smiles_to_morgan_fp = featurizers.smiles_to_morgan_fp
     smiles_to_rdkit2d_mqn = featurizers.smiles_to_rdkit2d_mqn
@@ -922,19 +927,132 @@ def run_hill_local_and_stack(root: Path, cache_hill: Path):
     print(f"Saved -> {out_p} in {time.time() - t0:.1f}s")
 
 
-def _run_one_svd_benchmark(args_tuple):
-    """Run strictly fold-inductive TruncatedSVD (and fold-local keep_fp) for one benchmark."""
-    cfg, root, cache_svd = args_tuple
-    os.environ["OMP_NUM_THREADS"] = "4"
-    os.environ["OPENBLAS_NUM_THREADS"] = "4"
-    os.environ["MKL_NUM_THREADS"] = "4"
+def _standalone_st_ae(y_pred, lo, hi):
+    import numpy as np
+
+    return np.maximum(0.0, lo - y_pred) + np.maximum(0.0, y_pred - hi)
+
+
+def _standalone_st_rae(y_true, y_pred, lo, hi) -> float:
+    import numpy as np
+
+    mask = np.isfinite(y_true) & np.isfinite(y_pred) & np.isfinite(lo) & np.isfinite(hi)
+    if int(mask.sum()) < 5:
+        return float("nan")
+    yt, yp, l, h = y_true[mask], y_pred[mask], lo[mask], hi[mask]
+    denom = float(np.sum(_standalone_st_ae(np.full_like(yt, float(np.mean(yt))), l, h)))
+    if denom <= 1e-12:
+        return float("nan")
+    return float(np.sum(_standalone_st_ae(yp, l, h)) / denom)
+
+
+def _standalone_compute_metric(y_true, y_pred, metric: str, threshold: float = 0.5) -> float:
+    import numpy as np
+    from scipy.stats import spearmanr
+    from sklearn.metrics import (
+        average_precision_score,
+        f1_score,
+        matthews_corrcoef,
+        mean_absolute_error,
+        precision_score,
+        r2_score,
+        roc_auc_score,
+    )
+
+    mask = np.isfinite(y_true) & np.isfinite(y_pred)
+    if int(mask.sum()) < 5:
+        return float("nan")
+    yt, yp = y_true[mask], y_pred[mask]
+    if metric == "AUPRC":
+        return float("nan") if len(np.unique(yt)) < 2 else float(average_precision_score(yt, yp))
+    if metric == "AUROC":
+        return float("nan") if len(np.unique(yt)) < 2 else float(roc_auc_score(yt, yp))
+    if metric == "MCC":
+        return float(matthews_corrcoef(yt, (yp >= threshold).astype(int)))
+    if metric == "F1":
+        return float(f1_score(yt, (yp >= threshold).astype(int), zero_division=0))
+    if metric == "Precision":
+        return float(precision_score(yt, (yp >= threshold).astype(int), zero_division=0))
+    if metric == "Spearman":
+        r = spearmanr(yt, yp)[0]
+        return float(r) if np.isfinite(r) else 0.0
+    if metric == "MAE":
+        return float(mean_absolute_error(yt, yp))
+    if metric == "RAE":
+        denom = float(np.sum(np.abs(yt - np.mean(yt))))
+        return float(np.sum(np.abs(yt - yp)) / max(denom, 1e-12))
+    if metric == "R2":
+        return float(r2_score(yt, yp))
+    raise ValueError(f"Unknown metric: {metric}")
+
+
+def _precompute_suite_deterministic_fps(args_tuple):
+    """Precompute purely per-molecule deterministic SMILES fingerprints/RDKit2D once per suite.
+
+    Contains ZERO cross-molecule statistics, ZERO frequency filtering, and ZERO label/test peeking.
+    """
+    cfg, root, feat_cache_dir = args_tuple
+    os.environ["OMP_NUM_THREADS"] = "2"
+    os.environ["OPENBLAS_NUM_THREADS"] = "2"
+    os.environ["MKL_NUM_THREADS"] = "2"
 
     import numpy as np
     import pandas as pd
 
-    _, featurizers, _, metrics_mod, tls = _import_pkg_modules(root)
-    smiles_to_maplight_fp = featurizers.smiles_to_maplight_fp
-    smiles_to_rdkit2d_mqn = featurizers.smiles_to_rdkit2d_mqn
+    featurizers = _import_pkg_module(root, "featurizers")
+    tag = cfg["tag"]
+    out_p = feat_cache_dir / f"{tag}__det_fps.npz"
+    if out_p.exists():
+        return tag
+
+    cur_dir = root / "data" / "curated"
+    tr_df = pd.read_parquet(cur_dir / cfg["dir"] / f"{cfg['base']}_train.parquet")
+    te_df = pd.read_parquet(cur_dir / cfg["dir"] / f"{cfg['base']}_test.parquet")
+    tr_smis = tr_df["can_smiles"].tolist()
+    te_smis = te_df["can_smiles"].tolist()
+
+    X_map_fp_tr = featurizers.smiles_to_maplight_fp(tr_smis, include_rdkit_fp=True)
+    X_map_fp_te = featurizers.smiles_to_maplight_fp(te_smis, include_rdkit_fp=True)
+    X_rdk_tr, _ = featurizers.smiles_to_rdkit2d_mqn(tr_smis)
+    X_rdk_te, _ = featurizers.smiles_to_rdkit2d_mqn(te_smis)
+    X_rdk_tr = np.nan_to_num(X_rdk_tr, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32)
+    X_rdk_te = np.nan_to_num(X_rdk_te, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32)
+
+    np.savez(
+        out_p,
+        X_map_fp_tr=X_map_fp_tr,
+        X_map_fp_te=X_map_fp_te,
+        X_rdk_tr=X_rdk_tr,
+        X_rdk_te=X_rdk_te,
+    )
+    return tag
+
+
+def _run_one_svd_target(args_tuple):
+    """Run 100% strictly fold-local tabular sensitivity for one (suite, target) endpoint.
+
+    Strictly inside each training fold k (`folds != k`; ZERO validation or test peeking):
+      - Optional feature blocks (`xtb`, `dock_*`) are admitted strictly from training-fold
+        coverage (`cov_tr_k >= 0.85`), NEVER inspecting validation or test coverage.
+      - 288-d TruncatedSVD (128+96+64) is fit strictly on training-fold structures.
+      - Fingerprint frequency filter `keep_fp` is fit strictly on training-fold rows.
+      - ALL tabular base learners across Pillars 1-3 (`ponly`, `ml_cb`, `ml_lgb`, `p_cb`,
+        `p_lgb`, `p_xgb`, `p_lin`, `p_et`, and `rbf` when `n_eff <= 2500`) are trained fresh
+        inside each fold k; ZERO cached tabular predictions from `results/local_cache` are used.
+    Pillars 4-5 (`fm_pure_mlp`, `fm_phys_mlp`, `dmpnn_pure`, `dmpnn_phys`) are held fixed from
+    `data/gpu_out/preds/` because `gpu_foundation_dmpnn.py` never uses TruncatedSVD, `keep_fp`,
+    or optional xTB/docking gating and already fits all scalers strictly per training fold.
+    """
+    cfg, j, tcol, root, cache_svd, n_threads, force = args_tuple
+    os.environ["OMP_NUM_THREADS"] = str(n_threads)
+    os.environ["OPENBLAS_NUM_THREADS"] = str(n_threads)
+    os.environ["MKL_NUM_THREADS"] = str(n_threads)
+
+    import numpy as np
+    import pandas as pd
+
+    metrics_mod = _import_pkg_module(root, "metrics_and_stats")
+    tls = _import_pkg_module(root, "train_local_gbdt_and_stack")
     compute_metric = metrics_mod.compute_metric
     paired_bootstrap_test = metrics_mod.paired_bootstrap_test
 
@@ -942,32 +1060,22 @@ def _run_one_svd_benchmark(args_tuple):
     feat_dir = root / "data" / "features"
     gpu_out = root / "data" / "gpu_out"
     fm_cache = root / "scratch" / "fm_cache"
-    local_cache = root / "results" / "local_cache"
     res_preds = root / "results" / "preds"
+    feat_cache_dir = cache_svd / "_feat_cache"
+    target_cache_dir = cache_svd / "_targets"
+    target_cache_dir.mkdir(parents=True, exist_ok=True)
 
     tag = cfg["tag"]
-    out_j = cache_svd / f"{tag}.json"
-    if out_j.exists():
-        return json.loads(out_j.read_text())
+    safe_col = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
+    out_j = target_cache_dir / f"{tag}__{safe_col}.json"
+    out_npz = cache_svd / f"fold_inductive__{tag}__{safe_col}.npz"
+    if (not force) and out_j.exists() and out_npz.exists():
+        return tag, tcol, json.loads(out_j.read_text())
 
     t0 = time.time()
-    master_df = pd.read_parquet(cur_dir / "master_molecules.parquet")
+    master_df = pd.read_parquet(cur_dir / "master_molecules.parquet", columns=["can_smiles"])
     smi_to_idx = {s: i for i, s in enumerate(master_df["can_smiles"].tolist())}
-    E_cm = np.load(fm_cache / "emb_chemeleon.npy").astype(np.float32)
-    E_mf = np.load(fm_cache / "emb_molformer.npy").astype(np.float32)
-    E_cb = np.load(fm_cache / "emb_chemberta.npy").astype(np.float32)
-
-    phys_df = pd.read_parquet(feat_dir / "master_physics_3d.parquet")
-    tables = {
-        "physics": phys_df[[c for c in phys_df.columns if c not in ("mol_id", "_valid")]]
-        .drop_duplicates("can_smiles")
-        .set_index("can_smiles")
-    }
-    tables["xtb"] = pd.read_parquet(feat_dir / "xtb_qm_fukui.parquet").drop_duplicates("can_smiles").set_index("can_smiles")
-    for dp in sorted(feat_dir.glob("vina_*.parquet")):
-        tables[f"dock_{dp.stem.replace('vina_', '')}"] = (
-            pd.read_parquet(dp).drop_duplicates("can_smiles").set_index("can_smiles")
-        )
+    del master_df
 
     tr_df = pd.read_parquet(cur_dir / cfg["dir"] / f"{cfg['base']}_train.parquet")
     te_df = pd.read_parquet(cur_dir / cfg["dir"] / f"{cfg['base']}_test.parquet")
@@ -976,54 +1084,159 @@ def _run_one_svd_benchmark(args_tuple):
     te_smis = te_df["can_smiles"].tolist()
     tr_idx = np.array([smi_to_idx[s] for s in tr_smis], dtype=int)
     te_idx = np.array([smi_to_idx[s] for s in te_smis], dtype=int)
+    del smi_to_idx
 
-    X_map_fp_tr = smiles_to_maplight_fp(tr_smis, include_rdkit_fp=True)
-    X_map_fp_te = smiles_to_maplight_fp(te_smis, include_rdkit_fp=True)
-    X_rdk_tr, _ = smiles_to_rdkit2d_mqn(tr_smis)
-    X_rdk_te, _ = smiles_to_rdkit2d_mqn(te_smis)
-    X_rdk_tr = np.nan_to_num(X_rdk_tr, nan=0.0, posinf=0.0, neginf=0.0)
-    X_rdk_te = np.nan_to_num(X_rdk_te, nan=0.0, posinf=0.0, neginf=0.0)
+    # Slice only this suite's rows from memory-mapped foundation embeddings (tiny RAM footprint)
+    def _slice_emb(path: Path):
+        arr = np.load(path, mmap_mode="r")
+        tr_e = np.array(arr[tr_idx], dtype=np.float32)
+        te_e = np.array(arr[te_idx], dtype=np.float32)
+        return tr_e, te_e
 
-    extra_tr_list, extra_te_list = [], []
-    p_tr, _ = tls.align_table(tables["physics"], tr_smis)
-    p_te, _ = tls.align_table(tables["physics"], te_smis)
-    extra_tr_list.append(p_tr)
-    extra_te_list.append(p_te)
-    for bname in ["xtb"] + [f"dock_{d}" for d in cfg.get("dock", [])]:
-        if bname in tables:
-            b1, c1 = tls.align_table(tables[bname], tr_smis)
-            b2, c2 = tls.align_table(tables[bname], te_smis)
-            if c1 >= 0.85 and c2 >= 0.85:
-                extra_tr_list.append(b1)
-                extra_te_list.append(b2)
-    X_ex_tr = np.hstack(extra_tr_list)
-    X_ex_te = np.hstack(extra_te_list)
+    E_cm_tr, E_cm_te = _slice_emb(fm_cache / "emb_chemeleon.npy")
+    E_mf_tr, E_mf_te = _slice_emb(fm_cache / "emb_molformer.npy")
+    E_cb_tr, E_cb_te = _slice_emb(fm_cache / "emb_chemberta.npy")
 
-    fold_blocks = {}
+    phys_df = pd.read_parquet(feat_dir / "master_physics_3d.parquet")
+    tables = {
+        "physics": phys_df[[c for c in phys_df.columns if c not in ("mol_id", "_valid")]]
+        .drop_duplicates("can_smiles")
+        .set_index("can_smiles")
+    }
+    del phys_df
+    xtb_p = feat_dir / "xtb_qm_fukui.parquet"
+    if xtb_p.exists():
+        tables["xtb"] = pd.read_parquet(xtb_p).drop_duplicates("can_smiles").set_index("can_smiles")
+    for dp in sorted(feat_dir.glob("vina_*.parquet")):
+        tables[f"dock_{dp.stem.replace('vina_', '')}"] = (
+            pd.read_parquet(dp).drop_duplicates("can_smiles").set_index("can_smiles")
+        )
+
+    fp_z = np.load(feat_cache_dir / f"{tag}__det_fps.npz")
+    X_map_fp_tr = fp_z["X_map_fp_tr"]
+    X_map_fp_te = fp_z["X_map_fp_te"]
+    X_rdk_tr = fp_z["X_rdk_tr"]
+    X_rdk_te = fp_z["X_rdk_te"]
+
+    y_tr = tls.transform_target_col(tr_df, tcol, cfg)
+    y_te = tls.transform_target_col(te_df, tcol, cfg)
+    w_tr = tls.get_weights_col(tr_df, j, cfg)
+    n_eff = int(np.isfinite(y_tr).sum())
+    n_tr, n_te = len(y_tr), len(y_te)
+    task, metric, higher = cfg["task"], cfg["metric"], cfg["higher"]
+
+    # Refit ALL tabular base learners across Pillars 1-3 strictly one fold at a time (low peak RAM, zero val/test peeking!)
+    tab_models = [
+        ("ponly", "catboost", "po"),
+        ("ml_cb", "catboost", "ml"),
+        ("ml_lgb", "lgbm", "ml"),
+        ("p_cb", "catboost", "pa"),
+        ("p_lgb", "lgbm", "pa"),
+        ("p_xgb", "xgb", "pa"),
+        ("p_lin", "linear_smooth", "dn"),
+        ("p_et", "et", "dn"),
+    ]
+    if n_eff <= 2500:
+        tab_models.append(("rbf", "rbf_kernel", "dn"))
+    oofs = {nm: np.full(n_tr, np.nan, dtype=np.float64) for nm, _, _ in tab_models}
+    tes = {nm: np.zeros(n_te, dtype=np.float64) for nm, _, _ in tab_models}
+
+    admitted_blocks_by_fold = {}
+    keep_fp_bits_by_fold = {}
+    optional_block_names = ["xtb"] + [f"dock_{d}" for d in cfg.get("dock", [])]
+
+    from sklearn.decomposition import TruncatedSVD
+
     for k in range(5):
         tr_m = folds != k
         va_m = folds == k
-        f_tr_k, f_va_k, f_te_k = fit_fold_svd(E_cm, E_mf, E_cb, tr_idx[tr_m], tr_idx[va_m], te_idx)
+        tr_ok = np.isfinite(y_tr[tr_m])
+        va_ok = np.isfinite(y_tr[va_m])
+        if tr_ok.sum() < 15 or va_ok.sum() < 2:
+            continue
+
+        tr_smis_k = [tr_smis[i] for i in range(n_tr) if tr_m[i]]
+        va_smis_k = [tr_smis[i] for i in range(n_tr) if va_m[i]]
+
+        # 1. Deterministic Layer-1 physics + optional xTB/dock blocks admitted STRICTLY by
+        #    training-fold coverage (`cov_tr_k >= 0.85`; NEVER reading val or test coverage!)
+        po_tr_list, po_va_list, po_te_list = [], [], []
+        p_tr_k, _ = tls.align_table(tables["physics"], tr_smis_k)
+        p_va_k, _ = tls.align_table(tables["physics"], va_smis_k)
+        p_te_k, _ = tls.align_table(tables["physics"], te_smis)
+        po_tr_list.append(p_tr_k)
+        po_va_list.append(p_va_k)
+        po_te_list.append(p_te_k)
+
+        admitted_k = ["physics"]
+        for bname in optional_block_names:
+            if bname not in tables:
+                continue
+            b_tr_k, cov_tr_k = tls.align_table(tables[bname], tr_smis_k)
+            if cov_tr_k >= 0.85:
+                b_va_k, _ = tls.align_table(tables[bname], va_smis_k)
+                b_te_k, _ = tls.align_table(tables[bname], te_smis)
+                po_tr_list.append(b_tr_k)
+                po_va_list.append(b_va_k)
+                po_te_list.append(b_te_k)
+                admitted_k.append(bname)
+        admitted_blocks_by_fold[str(k)] = admitted_k
+
+        X_po_tr = np.hstack(po_tr_list)
+        X_po_va = np.hstack(po_va_list)
+        X_po_te = np.hstack(po_te_list)
+
+        # 2. Strictly fold-inductive 288-d TruncatedSVD (128+96+64) fit ONLY on training fold rows
+        z_tr_l, z_va_l, z_te_l = [], [], []
+        for arr_tr, arr_te, n_comp in [(E_cm_tr, E_cm_te, 128), (E_mf_tr, E_mf_te, 96), (E_cb_tr, E_cb_te, 64)]:
+            A_tr = arr_tr[tr_m]
+            mu = A_tr.mean(axis=0, keepdims=True)
+            nc = min(n_comp, A_tr.shape[0] - 1, A_tr.shape[1] - 1)
+            svd = TruncatedSVD(n_components=nc, random_state=42)
+            z_tr_l.append(svd.fit_transform(A_tr - mu).astype(np.float32))
+            z_va_l.append(svd.transform(arr_tr[va_m] - mu).astype(np.float32))
+            z_te_l.append(svd.transform(arr_te - mu).astype(np.float32))
+        f_tr_k, f_va_k, f_te_k = np.hstack(z_tr_l), np.hstack(z_va_l), np.hstack(z_te_l)
+
+        # 3. Strictly fold-local fingerprint frequency mask fit ONLY on training fold rows
         min_cnt = max(4, int(0.01 * int(tr_m.sum())))
         keep_fp = (X_map_fp_tr[tr_m] != 0).sum(axis=0) >= min_cnt
+        keep_fp_bits_by_fold[str(k)] = int(keep_fp.sum())
+
         X_ml_tr = np.hstack([X_map_fp_tr[tr_m][:, keep_fp], X_rdk_tr[tr_m]])
         X_ml_va = np.hstack([X_map_fp_tr[va_m][:, keep_fp], X_rdk_tr[va_m]])
         X_ml_te = np.hstack([X_map_fp_te[:, keep_fp], X_rdk_te])
-        fold_blocks[k] = {
-            "tr_m": tr_m,
-            "va_m": va_m,
+
+        fb = {
+            "po": (X_po_tr, X_po_va, X_po_te),
+            "ml": (X_ml_tr, X_ml_va, X_ml_te),
             "pa": (
-                np.hstack([X_ml_tr, X_ex_tr[tr_m], f_tr_k]),
-                np.hstack([X_ml_va, X_ex_tr[va_m], f_va_k]),
-                np.hstack([X_ml_te, X_ex_te, f_te_k]),
+                np.hstack([X_ml_tr, X_po_tr, f_tr_k]),
+                np.hstack([X_ml_va, X_po_va, f_va_k]),
+                np.hstack([X_ml_te, X_po_te, f_te_k]),
             ),
             "dn": (
-                np.hstack([X_rdk_tr[tr_m], X_ex_tr[tr_m], f_tr_k]),
-                np.hstack([X_rdk_tr[va_m], X_ex_tr[va_m], f_va_k]),
-                np.hstack([X_rdk_te, X_ex_te, f_te_k]),
+                np.hstack([X_rdk_tr[tr_m], X_po_tr, f_tr_k]),
+                np.hstack([X_rdk_tr[va_m], X_po_va, f_va_k]),
+                np.hstack([X_rdk_te, X_po_te, f_te_k]),
             ),
         }
 
+        ytr_f, wtr_f = y_tr[tr_m][tr_ok], w_tr[tr_m][tr_ok]
+        yva_f = y_tr[va_m][va_ok]
+        va_global_idx = np.where(va_m)[0][va_ok]
+        for nm, kind, bkey in tab_models:
+            Xtr_b, Xva_b, Xte_b = fb[bkey]
+            vp, tp = fit_single_fold_tab(
+                kind, Xtr_b[tr_ok], ytr_f, wtr_f, Xva_b[va_ok], yva_f, Xte_b, task, n_eff, k, n_threads
+            )
+            oofs[nm][va_global_idx] = vp
+            tes[nm] += tp / 5.0
+
+        del fb, X_po_tr, X_po_va, X_po_te, X_ml_tr, X_ml_va, X_ml_te, f_tr_k, f_va_k, f_te_k
+        gc.collect()
+
+    # Pillars 4-5: held fixed from data/gpu_out/preds/ (already strictly fold-local in gpu_foundation_dmpnn.py)
     gpu_models = {}
     for mtag in ("fm_pure_mlp", "fm_phys_mlp", "dmpnn_pure", "dmpnn_phys"):
         po = gpu_out / "preds" / f"{tag}__{mtag}__oof.npy"
@@ -1031,196 +1244,248 @@ def _run_one_svd_benchmark(args_tuple):
         if po.exists() and pt.exists():
             gpu_models[mtag] = (np.load(po), np.load(pt))
 
-    task, metric, higher = cfg["task"], cfg["metric"], cfg["higher"]
-    res_targets = {}
-    for j, tcol in enumerate(cfg["targets"]):
-        safe_col = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
-        loc_orig = np.load(local_cache / f"{tag}__{safe_col}.npz")
-        pred_orig = np.load(res_preds / f"{tag}__{safe_col}.npz")
-        y_tr, y_te = loc_orig["y_tr"], loc_orig["y_te"]
-        w_tr = tls.get_weights_col(tr_df, j, cfg)
-        n_eff = int(np.isfinite(y_tr).sum())
-        n_tr, n_te = len(y_tr), len(y_te)
+    valid_y = np.isfinite(y_tr)
+    oof_maplight_ind = 0.55 * oofs["ml_cb"] + 0.45 * oofs["ml_lgb"]
+    te_maplight_ind = 0.55 * tes["ml_cb"] + 0.45 * tes["ml_lgb"]
 
-        svd_models = [
-            ("p_cb", "catboost", "pa"),
-            ("p_lgb", "lgbm", "pa"),
-            ("p_xgb", "xgb", "pa"),
-            ("p_lin", "linear_smooth", "dn"),
-            ("p_et", "et", "dn"),
-        ]
-        if n_eff <= 2500:
-            svd_models.append(("rbf", "rbf_kernel", "dn"))
-        oofs = {nm: np.full(n_tr, np.nan, dtype=np.float64) for nm, _, _ in svd_models}
-        tes = {nm: np.zeros(n_te, dtype=np.float64) for nm, _, _ in svd_models}
+    p_gbdt_oof, p_gbdt_te = tls.z_average_pillar(
+        [oofs["p_cb"], oofs["p_lgb"], oofs["p_xgb"], oofs["ml_cb"]],
+        [tes["p_cb"], tes["p_lgb"], tes["p_xgb"], tes["ml_cb"]],
+        valid_y,
+        task,
+    )
+    sm_o, sm_t = [oofs["p_lin"], oofs["p_et"]], [tes["p_lin"], tes["p_et"]]
+    if "rbf" in oofs:
+        sm_o.append(oofs["rbf"])
+        sm_t.append(tes["rbf"])
+    p_sm_oof, p_sm_te = tls.z_average_pillar(sm_o, sm_t, valid_y, task)
+    p_fm_oof, p_fm_te = tls.z_average_pillar(
+        [gpu_models["fm_pure_mlp"][0][:, j].astype(float), gpu_models["fm_phys_mlp"][0][:, j].astype(float)],
+        [gpu_models["fm_pure_mlp"][1][:, j].astype(float), gpu_models["fm_phys_mlp"][1][:, j].astype(float)],
+        valid_y,
+        task,
+    )
+    p_cm_oof, p_cm_te = tls.z_average_pillar(
+        [gpu_models["dmpnn_pure"][0][:, j].astype(float), gpu_models["dmpnn_phys"][0][:, j].astype(float)],
+        [gpu_models["dmpnn_pure"][1][:, j].astype(float), gpu_models["dmpnn_phys"][1][:, j].astype(float)],
+        valid_y,
+        task,
+    )
+    oof_full, te_full, meta_w = tls.optimize_oof_blend(
+        {
+            "Pillar_Physics_QM_Dock": oofs["ponly"],
+            "Pillar_MapLight_Phys_GBDT": p_gbdt_oof,
+            "Pillar_Smooth_Dense": p_sm_oof,
+            "Pillar_Foundation_ResMLP": p_fm_oof,
+            "Pillar_CheMeleon_DMPNN": p_cm_oof,
+        },
+        {
+            "Pillar_Physics_QM_Dock": tes["ponly"],
+            "Pillar_MapLight_Phys_GBDT": p_gbdt_te,
+            "Pillar_Smooth_Dense": p_sm_te,
+            "Pillar_Foundation_ResMLP": p_fm_te,
+            "Pillar_CheMeleon_DMPNN": p_cm_te,
+        },
+        y_tr,
+        task,
+        metric,
+        higher,
+    )
+    _, te_pgbdt, _ = tls.optimize_oof_blend(
+        {"cb": oofs["p_cb"], "lgb": oofs["p_lgb"], "xgb": oofs["p_xgb"]},
+        {"cb": tes["p_cb"], "lgb": tes["p_lgb"], "xgb": tes["p_xgb"]},
+        y_tr,
+        task,
+        metric,
+        higher,
+    )
 
-        for k in range(5):
-            fb = fold_blocks[k]
-            tr_m, va_m = fb["tr_m"], fb["va_m"]
-            tr_ok = np.isfinite(y_tr[tr_m])
-            va_ok = np.isfinite(y_tr[va_m])
-            if tr_ok.sum() < 15 or va_ok.sum() < 2:
-                continue
-            ytr_f, wtr_f = y_tr[tr_m][tr_ok], w_tr[tr_m][tr_ok]
-            yva_f = y_tr[va_m][va_ok]
-            va_global_idx = np.where(va_m)[0][va_ok]
-            for nm, kind, bkey in svd_models:
-                Xtr_b, Xva_b, Xte_b = fb[bkey]
-                vp, tp = fit_single_fold_tab(
-                    kind, Xtr_b[tr_ok], ytr_f, wtr_f, Xva_b[va_ok], yva_f, Xte_b, task, n_eff, k, 4
-                )
-                oofs[nm][va_global_idx] = vp
-                tes[nm] += tp / 5.0
+    # Compare post-hoc against archived primary pipeline predictions
+    pred_orig = np.load(res_preds / f"{tag}__{safe_col}.npz")
+    th_ind = tls.select_oof_mcc_threshold(y_tr, oof_full) if metric == "MCC" else 0.5
+    th_ori = tls.select_oof_mcc_threshold(y_tr, pred_orig["oof_full"]) if metric == "MCC" else 0.5
+    th_ml_ind = tls.select_oof_mcc_threshold(y_tr, oof_maplight_ind) if metric == "MCC" else 0.5
 
-        valid_y = np.isfinite(y_tr)
-        p_gbdt_oof, p_gbdt_te = tls.z_average_pillar(
-            [oofs["p_cb"], oofs["p_lgb"], oofs["p_xgb"], loc_orig["oof_ml_cb"]],
-            [tes["p_cb"], tes["p_lgb"], tes["p_xgb"], loc_orig["te_ml_cb"]],
-            valid_y,
-            task,
+    sc_ind = float(compute_metric(y_te, te_full, metric, threshold=th_ind))
+    sc_ori = float(compute_metric(y_te, pred_orig["te_full"], metric, threshold=th_ori))
+    sc_ml_ind = float(compute_metric(y_te, te_maplight_ind, metric, threshold=th_ml_ind))
+
+    sc_ind_4 = round(sc_ind, 4)
+    sc_ori_4 = round(sc_ori, 4)
+    sign = 1.0 if higher else -1.0
+    delta_dir_4 = round(sign * (sc_ind_4 - sc_ori_4), 4)
+    delta_raw_4 = round(sc_ind_4 - sc_ori_4, 4)
+
+    wins_vs = {}
+    for bk, npz_k in [
+        ("Morgan_LGBM", "te_morgan"),
+        ("MapLight_GBDT", "te_maplight"),
+        ("FM_Pure_MLP", "te_fm_pure"),
+        ("CheMeleon_DMPNN_Pure", "te_dmpnn_pure"),
+    ]:
+        b_th = tls.select_oof_mcc_threshold(y_tr, pred_orig[npz_k.replace("te_", "oof_")]) if metric == "MCC" else 0.5
+        bsc = float(compute_metric(y_te, pred_orig[npz_k], metric, threshold=b_th))
+        wins_vs[bk] = bool((sc_ind > bsc) if higher else (sc_ind < bsc))
+    win_vs_fl_maplight = bool((sc_ind > sc_ml_ind) if higher else (sc_ind < sc_ml_ind))
+
+    if metric == "MCC":
+        mask = np.isfinite(y_te) & np.isfinite(te_full) & np.isfinite(pred_orig["te_full"])
+        yt_m = y_te[mask]
+        pa_b = (te_full[mask] >= th_ind).astype(int)
+        pb_b = (pred_orig["te_full"][mask] >= th_ori).astype(int)
+        rng = np.random.default_rng(42)
+        idx_m = rng.integers(0, len(yt_m), size=(5000, len(yt_m)))
+        ds = np.array(
+            [compute_metric(yt_m[ii], pa_b[ii], "MCC", 0.5) - compute_metric(yt_m[ii], pb_b[ii], "MCC", 0.5) for ii in idx_m]
         )
-        sm_o, sm_t = [oofs["p_lin"], oofs["p_et"]], [tes["p_lin"], tes["p_et"]]
-        if "rbf" in oofs:
-            sm_o.append(oofs["rbf"])
-            sm_t.append(tes["rbf"])
-        p_sm_oof, p_sm_te = tls.z_average_pillar(sm_o, sm_t, valid_y, task)
-        p_fm_oof, p_fm_te = tls.z_average_pillar(
-            [gpu_models["fm_pure_mlp"][0][:, j].astype(float), gpu_models["fm_phys_mlp"][0][:, j].astype(float)],
-            [gpu_models["fm_pure_mlp"][1][:, j].astype(float), gpu_models["fm_phys_mlp"][1][:, j].astype(float)],
-            valid_y,
-            task,
-        )
-        p_cm_oof, p_cm_te = tls.z_average_pillar(
-            [gpu_models["dmpnn_pure"][0][:, j].astype(float), gpu_models["dmpnn_phys"][0][:, j].astype(float)],
-            [gpu_models["dmpnn_pure"][1][:, j].astype(float), gpu_models["dmpnn_phys"][1][:, j].astype(float)],
-            valid_y,
-            task,
-        )
-        oof_full, te_full, meta_w = tls.optimize_oof_blend(
-            {
-                "Pillar_Physics_QM_Dock": loc_orig["oof_ponly"],
-                "Pillar_MapLight_Phys_GBDT": p_gbdt_oof,
-                "Pillar_Smooth_Dense": p_sm_oof,
-                "Pillar_Foundation_ResMLP": p_fm_oof,
-                "Pillar_CheMeleon_DMPNN": p_cm_oof,
-            },
-            {
-                "Pillar_Physics_QM_Dock": loc_orig["te_ponly"],
-                "Pillar_MapLight_Phys_GBDT": p_gbdt_te,
-                "Pillar_Smooth_Dense": p_sm_te,
-                "Pillar_Foundation_ResMLP": p_fm_te,
-                "Pillar_CheMeleon_DMPNN": p_cm_te,
-            },
-            y_tr,
-            task,
-            metric,
-            higher,
-        )
-        _, te_pgbdt, _ = tls.optimize_oof_blend(
-            {"cb": oofs["p_cb"], "lgb": oofs["p_lgb"], "xgb": oofs["p_xgb"]},
-            {"cb": tes["p_cb"], "lgb": tes["p_lgb"], "xgb": tes["p_xgb"]},
-            y_tr,
-            task,
-            metric,
-            higher,
+        p1 = float((np.sum(ds <= 0) + 1) / (len(ds) + 1))
+        p2 = float(min(1.0, 2.0 * min(p1, (np.sum(ds >= 0) + 1) / (len(ds) + 1))))
+        pbt = {"delta": delta_dir_4, "p_two_sided": round(p2, 5)}
+    else:
+        pbt = paired_bootstrap_test(
+            y_te, te_full, pred_orig["te_full"], lambda a, b: compute_metric(a, b, metric), higher, 5000, 42
         )
 
-        th_ind = tls.select_oof_mcc_threshold(y_tr, oof_full) if metric == "MCC" else 0.5
-        th_ori = tls.select_oof_mcc_threshold(y_tr, pred_orig["oof_full"]) if metric == "MCC" else 0.5
-        sc_ind = float(compute_metric(y_te, te_full, metric, threshold=th_ind))
-        sc_ori = float(compute_metric(y_te, pred_orig["te_full"], metric, threshold=th_ori))
-        sign = 1.0 if higher else -1.0
-        delta_dir = sign * (sc_ind - sc_ori)
-        delta_raw = sc_ind - sc_ori
-
-        wins_vs = {}
-        for bk, npz_k in [
-            ("Morgan_LGBM", "te_morgan"),
-            ("MapLight_GBDT", "te_maplight"),
-            ("FM_Pure_MLP", "te_fm_pure"),
-            ("CheMeleon_DMPNN_Pure", "te_dmpnn_pure"),
-        ]:
-            b_th = tls.select_oof_mcc_threshold(y_tr, pred_orig[npz_k.replace("te_", "oof_")]) if metric == "MCC" else 0.5
-            bsc = float(compute_metric(y_te, pred_orig[npz_k], metric, threshold=b_th))
-            wins_vs[bk] = bool((sc_ind > bsc) if higher else (sc_ind < bsc))
-
-        if metric == "MCC":
-            mask = np.isfinite(y_te) & np.isfinite(te_full) & np.isfinite(pred_orig["te_full"])
-            yt_m = y_te[mask]
-            pa_b = (te_full[mask] >= th_ind).astype(int)
-            pb_b = (pred_orig["te_full"][mask] >= th_ori).astype(int)
-            rng = np.random.default_rng(42)
-            idx_m = rng.integers(0, len(yt_m), size=(5000, len(yt_m)))
-            ds = np.array(
-                [compute_metric(yt_m[ii], pa_b[ii], "MCC", 0.5) - compute_metric(yt_m[ii], pb_b[ii], "MCC", 0.5) for ii in idx_m]
-            )
-            p1 = float((np.sum(ds <= 0) + 1) / (len(ds) + 1))
-            p2 = float(min(1.0, 2.0 * min(p1, (np.sum(ds >= 0) + 1) / (len(ds) + 1))))
-            pbt = {"delta": round(float(delta_dir), 4), "p_two_sided": round(p2, 5)}
-        else:
-            pbt = paired_bootstrap_test(
-                y_te, te_full, pred_orig["te_full"], lambda a, b: compute_metric(a, b, metric), higher, 5000, 42
-            )
-
-        rec_t = {
-            "metric": metric,
-            "higher_is_better": higher,
-            "transductive_svd_test": round(sc_ori, 4),
-            "fold_inductive_svd_test": round(sc_ind, 4),
-            "delta_inductive_minus_transductive": round(float(delta_dir), 4),
-            "raw_signed_delta_inductive_minus_transductive": round(float(delta_raw), 4),
-            "abs_diff": round(abs(sc_ind - sc_ori), 4),
-            "paired_bootstrap_p_two_sided": pbt["p_two_sided"],
-            "wins_vs_baselines_inductive": wins_vs,
-            "meta_weights_inductive": meta_w,
-        }
-        npz_kw = dict(y_te=y_te, te_full_inductive=te_full, te_phys_gbdt_inductive=te_pgbdt)
-        if metric == "MCC":
-            rec_t["oof_threshold_inductive"] = round(float(th_ind), 4)
-            npz_kw["oof_threshold"] = np.array([th_ind], dtype=np.float64)
-        res_targets[tcol] = rec_t
-        np.savez_compressed(cache_svd / f"fold_inductive__{tag}__{safe_col}.npz", **npz_kw)
-
-    out_rec = {"tag": tag, "elapsed_sec": round(time.time() - t0, 1), "targets": res_targets}
-    out_j.write_text(json.dumps(out_rec, indent=2) + "\n")
+    rec_t = {
+        "metric": metric,
+        "higher_is_better": higher,
+        "transductive_svd_test": sc_ori_4,
+        "fold_inductive_svd_test": sc_ind_4,
+        "fold_local_maplight_test": round(sc_ml_ind, 4),
+        "delta_inductive_minus_transductive": delta_dir_4,
+        "raw_signed_delta_inductive_minus_transductive": delta_raw_4,
+        "delta_unrounded_dir": round(float(sign * (sc_ind - sc_ori)), 6),
+        "abs_diff": round(abs(sc_ind_4 - sc_ori_4), 4),
+        "paired_bootstrap_p_two_sided": pbt["p_two_sided"],
+        "wins_vs_baselines_inductive": wins_vs,
+        "win_vs_fold_local_maplight": win_vs_fl_maplight,
+        "meta_weights_inductive": meta_w,
+        "admitted_optional_blocks_by_fold": admitted_blocks_by_fold,
+        "keep_fp_active_bits_by_fold": keep_fp_bits_by_fold,
+        "elapsed_sec": round(time.time() - t0, 1),
+    }
+    npz_kw = dict(
+        y_te=y_te,
+        te_full_inductive=te_full,
+        te_phys_gbdt_inductive=te_pgbdt,
+        te_maplight_inductive=te_maplight_ind,
+        te_ponly_inductive=tes["ponly"],
+    )
+    if metric == "MCC":
+        rec_t["oof_threshold_inductive"] = round(float(th_ind), 4)
+        npz_kw["oof_threshold"] = np.array([th_ind], dtype=np.float64)
+    np.savez_compressed(out_npz, **npz_kw)
+    out_j.write_text(json.dumps(rec_t, indent=2) + "\n")
     print(
-        f"[FOLD-IND SVD DONE] {tag:36s} ({time.time() - t0:5.1f}s) | "
-        f"max|Δ|={max(v['abs_diff'] for v in res_targets.values()):.4f}",
+        f"[FOLD-LOCAL DONE] {tag:34s} | {tcol:30s} ({time.time() - t0:5.1f}s) | "
+        f"orig={sc_ori_4:.4f} -> ind={sc_ind_4:.4f} (dirΔ={delta_dir_4:+.4f}, p2={pbt['p_two_sided']:.4f})",
         flush=True,
     )
-    return out_rec
+    return tag, tcol, rec_t
 
 
-def run_svd_all(root: Path, cache_svd: Path):
+def run_svd_all(root: Path, cache_svd: Path, workers: int = 0, threads: int = 2, force: bool = False):
     import numpy as np
 
-    _, _, _, _, tls = _import_pkg_modules(root)
+    tls = _import_pkg_module(root, "train_local_gbdt_and_stack")
     cache_svd.mkdir(parents=True, exist_ok=True)
-    t0 = time.time()
-    print(f"Running strictly fold-inductive SVD sensitivity across all {len(tls.BENCHMARKS)} suites...", flush=True)
-    all_res = {}
-    with ProcessPoolExecutor(max_workers=4) as ex:
-        for rec in ex.map(_run_one_svd_benchmark, [(cfg, root, cache_svd) for cfg in tls.BENCHMARKS]):
-            all_res[rec["tag"]] = rec
+    feat_cache_dir = cache_svd / "_feat_cache"
+    feat_cache_dir.mkdir(parents=True, exist_ok=True)
 
+    ncpu = os.cpu_count() or 8
+    if workers <= 0:
+        workers = max(1, min(8, ncpu // max(1, threads)))
+
+    t0 = time.time()
+    print(
+        f"Running 100% strictly fold-local tabular sensitivity across all {len(tls.BENCHMARKS)} suites "
+        f"(29 endpoints; workers={workers}, threads={threads}, force={force})...",
+        flush=True,
+    )
+    # Step 1: Precompute deterministic per-molecule fingerprints/RDKit2D once per suite
+    t_fp = time.time()
+    with ProcessPoolExecutor(max_workers=workers) as ex:
+        list(ex.map(_precompute_suite_deterministic_fps, [(cfg, root, feat_cache_dir) for cfg in tls.BENCHMARKS]))
+    print(f"  Precomputed deterministic per-molecule fingerprints for {len(tls.BENCHMARKS)} suites in {time.time() - t_fp:.1f}s", flush=True)
+
+    # Step 2: Fan out all 29 targets sorted largest-first to maximize core utilization
+    jobs = []
+    cur_dir = root / "data" / "curated"
+    for cfg in tls.BENCHMARKS:
+        n_tr_rows = len(
+            __import__("pandas").read_parquet(cur_dir / cfg["dir"] / f"{cfg['base']}_train.parquet", columns=["can_smiles"])
+        )
+        for j, tcol in enumerate(cfg["targets"]):
+            jobs.append((n_tr_rows, cfg, j, tcol))
+    jobs.sort(key=lambda x: -x[0])
+
+    target_results = {}
+    with ProcessPoolExecutor(max_workers=workers) as ex:
+        for tag, tcol, rec_t in ex.map(
+            _run_one_svd_target,
+            [(cfg, j, tcol, root, cache_svd, threads, force) for _, cfg, j, tcol in jobs],
+        ):
+            target_results[(tag, tcol)] = rec_t
+
+    # Assemble in canonical benchmark/target order
+    all_res = {}
     dir_deltas, raw_deltas, abs_diffs = [], [], []
+    non_tdi_dir, non_tdi_raw, non_tdi_abs = [], [], []
     sig_diffs = 0
     wins_cnt = {"Morgan_LGBM": 0, "MapLight_GBDT": 0, "FM_Pure_MLP": 0, "CheMeleon_DMPNN_Pure": 0}
+    wins_fl_ml = 0
     n_eps = 0
-    for rec in all_res.values():
-        for td in rec["targets"].values():
+    for cfg in tls.BENCHMARKS:
+        tag = cfg["tag"]
+        res_targets = {}
+        suite_elapsed = 0.0
+        for tcol in cfg["targets"]:
+            td = target_results[(tag, tcol)]
+            res_targets[tcol] = td
+            suite_elapsed += float(td.get("elapsed_sec", 0.0))
             n_eps += 1
             dir_deltas.append(td["delta_inductive_minus_transductive"])
             raw_deltas.append(td["raw_signed_delta_inductive_minus_transductive"])
             abs_diffs.append(td["abs_diff"])
+            if tag != "openadmet__cyp_tdi":
+                non_tdi_dir.append(td["delta_inductive_minus_transductive"])
+                non_tdi_raw.append(td["raw_signed_delta_inductive_minus_transductive"])
+                non_tdi_abs.append(td["abs_diff"])
             if td["paired_bootstrap_p_two_sided"] < 0.05:
                 sig_diffs += 1
             for bk in wins_cnt:
                 if td["wins_vs_baselines_inductive"][bk]:
                     wins_cnt[bk] += 1
+            if td["win_vs_fold_local_maplight"]:
+                wins_fl_ml += 1
+        all_res[tag] = {"tag": tag, "elapsed_sec": round(suite_elapsed, 1), "targets": res_targets}
 
     summary = {
-        "protocol_note": "Strictly fold-inductive 288-d TruncatedSVD (128+96+64) and fold-local fingerprint frequency filtering fit exclusively on folds != k across all 17 suites (29 endpoints); zero validation or test structure peeking.",
+        "protocol_note": (
+            "Strictly fold-local tabular sensitivity across all 17 suites (29 endpoints): inside each training "
+            "fold k (folds != k; zero validation or test peeking), fits 288-d TruncatedSVD (128+96+64), "
+            "fingerprint frequency filter keep_fp, optional xTB/Vina block admission gated strictly by "
+            "training-fold coverage >= 0.85 (never reading validation or test coverage), and retrains EVERY "
+            "tabular base learner across Pillars 1-3 (ponly, ml_cb, ml_lgb, p_cb, p_lgb, p_xgb, p_lin, p_et, "
+            "and rbf when n_eff <= 2500) with ZERO reuse of cached tabular predictions. Pillars 4-5 "
+            "(fm_pure_mlp, fm_phys_mlp, dmpnn_pure, dmpnn_phys) are held fixed from data/gpu_out/preds/ "
+            "because gpu_foundation_dmpnn.py never uses TruncatedSVD, keep_fp, or optional xTB/Vina gating "
+            "and already fits all input/target scalers strictly inside each training fold (folds != k)."
+        ),
+        "strictly_fold_local_tabular": True,
+        "refit_components": [
+            "Pillar_Physics_QM_Dock (ponly)",
+            "Pillar_MapLight_Phys_GBDT (ml_cb, p_cb, p_lgb, p_xgb)",
+            "Pillar_Smooth_Dense (p_lin, p_et, rbf)",
+            "Standalone fold-local MapLight_GBDT (ml_cb, ml_lgb)",
+            "288-d TruncatedSVD (folds != k)",
+            "keep_fp frequency mask (folds != k)",
+            "Optional xTB/Vina block admission (training-fold coverage >= 0.85 only)",
+        ],
+        "held_fixed_components": [
+            "Pillar_Foundation_ResMLP (fm_pure_mlp, fm_phys_mlp) — strictly per-fold in gpu_foundation_dmpnn.py; no SVD/keep_fp/optional-block gating",
+            "Pillar_CheMeleon_DMPNN (dmpnn_pure, dmpnn_phys) — strictly per-fold in gpu_foundation_dmpnn.py; no SVD/keep_fp/optional-block gating",
+        ],
         "delta_sign_convention": "delta_inductive_minus_transductive is direction-normalized (positive = fold-inductive better than transductive); raw_signed_delta_inductive_minus_transductive is raw metric difference (inductive - transductive).",
         "total_endpoints": n_eps,
         "mean_signed_delta_inductive_minus_transductive": round(float(np.mean(dir_deltas)), 5),
@@ -1231,51 +1496,75 @@ def run_svd_all(root: Path, cache_svd: Path):
         "n_inductive_ge_transductive": int(sum(d >= 0 for d in dir_deltas)),
         "mean_abs_diff": round(float(np.mean(abs_diffs)), 5),
         "max_abs_diff": round(float(np.max(abs_diffs)), 4),
+        "non_tdi_27_median_direction_normalized_delta": round(float(np.median(non_tdi_dir)), 5),
+        "non_tdi_27_median_raw_signed_delta": round(float(np.median(non_tdi_raw)), 5),
+        "non_tdi_27_mean_abs_diff": round(float(np.mean(non_tdi_abs)), 5),
+        "non_tdi_27_max_abs_diff": round(float(np.max(non_tdi_abs)), 4),
+        "non_tdi_27_n_inductive_ge_transductive": int(sum(d >= 0 for d in non_tdi_dir)),
         "n_endpoints_p_two_sided_lt_0.05": sig_diffs,
         "wins_vs_baselines_under_fold_inductive_svd": {k: f"{v}/{n_eps}" for k, v in wins_cnt.items()},
+        "wins_vs_fold_local_maplight": f"{wins_fl_ml}/{n_eps}",
         "elapsed_sec": round(time.time() - t0, 1),
         "benchmarks": all_res,
     }
     out_p = root / "results" / "fold_inductive_svd_sensitivity.json"
     out_p.write_text(json.dumps(summary, indent=2) + "\n")
-    print("\n=== ALL 29-ENDPOINT FOLD-INDUCTIVE SVD SENSITIVITY SUMMARY ===")
+    print("\n=== ALL 29-ENDPOINT STRICTLY FOLD-LOCAL TABULAR SENSITIVITY SUMMARY ===")
     print(json.dumps({k: v for k, v in summary.items() if k != "benchmarks"}, indent=2))
     print(f"Saved -> {out_p}")
 
 
-def run_replay(root: Path, results_dir: Path, preds_dir: Path, inductive_dir: Path):
-    """Zero-training replay proving 0.6655 and all 29 fold-inductive metrics reproduce from code + .npz."""
+def _resolve_existing(candidates: list[Path], label: str) -> Path:
+    for p in candidates:
+        if p.exists():
+            return p
+    tried = ", ".join(str(p) for p in candidates)
+    raise FileNotFoundError(f"Missing {label}; searched: {tried}")
+
+
+def run_replay(results_dir: Path, preds_dir: Path, inductive_dir: Path):
+    """100% standalone zero-training replay (ZERO openadmet_physics package import needed).
+
+    Works identically inside a flat downloaded GitHub Release directory OR a nested repository checkout.
+    Verifies all 20 per-fold Hill fits, all 4 fold-local CYP .npz archives, and all 29 strictly
+    fold-local tabular sensitivity .npz archives directly from archived arrays and JSONs.
+    """
     import numpy as np
 
-    _, _, _, metrics_mod, _ = _import_pkg_modules(root)
-    compute_metric = metrics_mod.compute_metric
-    st_rae = metrics_mod.st_rae
-
     # 1. Verify per-fold Hill parameters + 4-isoform fold-local CYP Inhibition (.npz -> 0.6655)
-    hill_p = results_dir / "fold_local_hill_params.json"
-    fl_cyp_p = results_dir / "per_benchmark" / "openadmet__cyp_inhibition_fold_local_inductive.json"
-    assert hill_p.exists(), f"Missing {hill_p}"
-    assert fl_cyp_p.exists(), f"Missing {fl_cyp_p}"
+    hill_p = _resolve_existing(
+        [results_dir / "fold_local_hill_params.json", inductive_dir / "fold_local_hill_params.json"],
+        "fold_local_hill_params.json",
+    )
+    fl_cyp_p = _resolve_existing(
+        [
+            results_dir / "per_benchmark" / "openadmet__cyp_inhibition_fold_local_inductive.json",
+            results_dir / "openadmet__cyp_inhibition_fold_local_inductive.json",
+            inductive_dir / "openadmet__cyp_inhibition_fold_local_inductive.json",
+        ],
+        "openadmet__cyp_inhibition_fold_local_inductive.json",
+    )
     hill_j = json.loads(hill_p.read_text())
     fl_cyp = json.loads(fl_cyp_p.read_text())
-    assert hill_j["fold_local_hill_parameters"] == fl_cyp["fold_local_hill_parameters"], (
-        "fold_local_hill_params.json does not match openadmet__cyp_inhibition_fold_local_inductive.json"
-    )
+    _require(hill_j["fold_local_hill_parameters"] == fl_cyp["fold_local_hill_parameters"], "fold_local_hill_params.json does not match openadmet__cyp_inhibition_fold_local_inductive.json")
     n_fits = sum(len(v) for v in hill_j["fold_local_hill_parameters"].values())
-    assert n_fits == 20, f"Expected 20 per-fold Hill fits (4 isoforms x 5 folds), found {n_fits}"
+    _require(n_fits == 20, f"Expected 20 per-fold Hill fits (4 isoforms x 5 folds), found {n_fits}")
 
     maes, raes, sps, r2s = [], [], [], []
     max_cyp_diff = 0.0
     for tcol, td in fl_cyp["targets"].items():
         safe = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
-        npz_p = preds_dir / f"openadmet__cyp_inhibition_fold_local_inductive__{safe}.npz"
-        assert npz_p.exists(), f"Missing fold-local CYP prediction archive: {npz_p}"
+        fname = f"openadmet__cyp_inhibition_fold_local_inductive__{safe}.npz"
+        npz_p = _resolve_existing(
+            [preds_dir / fname, results_dir / "preds" / fname, results_dir / fname, inductive_dir / fname],
+            f"fold-local CYP archive {fname}",
+        )
         z = np.load(npz_p)
         rec = td["models"]["OpenADMET_PhysNet_Full"]
-        mae = float(compute_metric(z["y_te"], z["te_full"], "MAE"))
-        rae = float(st_rae(z["y_te"], z["te_full"], z["conf_low"], z["conf_high"]))
-        sp = float(compute_metric(z["y_te"], z["te_full"], "Spearman"))
-        r2 = float(compute_metric(z["y_te"], z["te_full"], "R2"))
+        mae = float(_standalone_compute_metric(z["y_te"], z["te_full"], "MAE"))
+        rae = float(_standalone_st_rae(z["y_te"], z["te_full"], z["conf_low"], z["conf_high"]))
+        sp = float(_standalone_compute_metric(z["y_te"], z["te_full"], "Spearman"))
+        r2 = float(_standalone_compute_metric(z["y_te"], z["te_full"], "R2"))
         max_cyp_diff = max(
             max_cyp_diff,
             abs(round(mae, 4) - rec["test_mae"]),
@@ -1293,21 +1582,24 @@ def run_replay(root: Path, results_dir: Path, preds_dir: Path, inductive_dir: Pa
     live_macro_rae = round(float(np.mean(raes)), 4)
     live_macro_sp = round(float(np.mean(sps)), 4)
     live_macro_r2 = round(float(np.mean(r2s)), 4)
-    assert max_cyp_diff == 0.0, f"Fold-local CYP per-isoform replay diff={max_cyp_diff}"
-    assert live_macro_mae == macro["macro_mae"] == 0.6655
-    assert live_macro_rae == macro["macro_st_rae"] == 0.5666
-    assert live_macro_sp == macro["macro_spearman"] == 0.7419
-    assert live_macro_r2 == macro["macro_r2"] == 0.5647
+    _require(max_cyp_diff == 0.0, f"Fold-local CYP per-isoform replay diff={max_cyp_diff}")
+    _require(live_macro_mae == macro["macro_mae"] == 0.6655, 'Check failed: live_macro_mae == macro["macro_mae"] == 0.6655')
+    _require(live_macro_rae == macro["macro_st_rae"] == 0.5666, 'Check failed: live_macro_rae == macro["macro_st_rae"] == 0.5666')
+    _require(live_macro_sp == macro["macro_spearman"] == 0.7419, 'Check failed: live_macro_sp == macro["macro_spearman"] == 0.7419')
+    _require(live_macro_r2 == macro["macro_r2"] == 0.5647, 'Check failed: live_macro_r2 == macro["macro_r2"] == 0.5647')
     print(
         f"[1/2] PASS: Fold-local Hill + fold-inductive SVD CYP (20 fold fits, 4/4 NPZs): "
         f"Macro MAE={live_macro_mae:.4f}, MA-ST-RAE={live_macro_rae:.4f}, "
         f"Macro rho={live_macro_sp:.4f}, Macro R2={live_macro_r2:.4f} (max|Delta|=0.0)."
     )
 
-    # 2. Verify all 29/29 fold-inductive SVD .npz archives
-    fi_p = results_dir / "fold_inductive_svd_sensitivity.json"
-    assert fi_p.exists(), f"Missing {fi_p}"
+    # 2. Verify all 29/29 strictly fold-local tabular sensitivity .npz archives
+    fi_p = _resolve_existing(
+        [results_dir / "fold_inductive_svd_sensitivity.json", inductive_dir / "fold_inductive_svd_sensitivity.json"],
+        "fold_inductive_svd_sensitivity.json",
+    )
     fi = json.loads(fi_p.read_text())
+    _require(fi.get("strictly_fold_local_tabular") is True, "fold_inductive_svd_sensitivity.json missing strictly_fold_local_tabular=True provenance flag!")
 
     n_eps = 0
     max_svd_diff = 0.0
@@ -1315,35 +1607,45 @@ def run_replay(root: Path, results_dir: Path, preds_dir: Path, inductive_dir: Pa
     for btag, b in fi["benchmarks"].items():
         for tcol, td in b["targets"].items():
             safe = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
-            cand_a = inductive_dir / f"fold_inductive__{btag}__{safe}.npz"
-            cand_b = inductive_dir / f"{btag}__{safe}.npz"
-            npz_p = cand_a if cand_a.exists() else cand_b
-            assert npz_p.exists(), f"Missing 29-endpoint fold-inductive archive: {cand_a}"
+            npz_p = _resolve_existing(
+                [
+                    inductive_dir / f"fold_inductive__{btag}__{safe}.npz",
+                    inductive_dir / f"{btag}__{safe}.npz",
+                    results_dir / f"fold_inductive__{btag}__{safe}.npz",
+                ],
+                f"29-endpoint fold-inductive archive fold_inductive__{btag}__{safe}.npz",
+            )
             z = np.load(npz_p)
-            assert np.all(np.isfinite(z["te_full_inductive"])), f"Non-finite preds in {npz_p.name}"
+            _require(np.all(np.isfinite(z["te_full_inductive"])), f"Non-finite preds in {npz_p.name}")
             metric = td["metric"]
             if "oof_threshold" in z.files:
                 th = float(z["oof_threshold"][0])
             else:
                 th = float(td.get("oof_threshold_inductive", 0.5))
-            sc_ind = float(compute_metric(z["y_te"], z["te_full_inductive"], metric, threshold=th))
-            diff = abs(round(sc_ind, 4) - td["fold_inductive_svd_test"])
+            sc_ind = float(_standalone_compute_metric(z["y_te"], z["te_full_inductive"], metric, threshold=th))
+            sc_ind_4 = round(sc_ind, 4)
+            diff = abs(sc_ind_4 - td["fold_inductive_svd_test"])
             max_svd_diff = max(max_svd_diff, diff)
-            assert diff <= 1e-4, f"Fold-inductive replay mismatch on {btag}/{tcol}: live={sc_ind:.4f} vs json={td['fold_inductive_svd_test']}"
+            _require(diff <= 1e-4, f"Fold-inductive replay mismatch on {btag}/{tcol}: live={sc_ind_4:.4f} vs json={td['fold_inductive_svd_test']}")
             sign = 1.0 if td["higher_is_better"] else -1.0
-            dir_deltas.append(round(sign * (round(sc_ind, 4) - td["transductive_svd_test"]), 4))
-            raw_deltas.append(round(round(sc_ind, 4) - td["transductive_svd_test"], 4))
+            d_dir = round(sign * (sc_ind_4 - td["transductive_svd_test"]), 4)
+            d_raw = round(sc_ind_4 - td["transductive_svd_test"], 4)
+            _require(abs(d_dir - td["delta_inductive_minus_transductive"]) <= 1e-4, f"Direction-normalized delta mismatch on {btag}/{tcol}: {d_dir} vs {td['delta_inductive_minus_transductive']}")
+            _require(abs(d_raw - td["raw_signed_delta_inductive_minus_transductive"]) <= 1e-4, f"Raw signed delta mismatch on {btag}/{tcol}: {d_raw} vs {td['raw_signed_delta_inductive_minus_transductive']}")
+            dir_deltas.append(d_dir)
+            raw_deltas.append(d_raw)
             n_eps += 1
 
-    assert n_eps == 29, f"Expected 29 fold-inductive endpoints, verified {n_eps}"
+    _require(n_eps == 29, f"Expected 29 fold-inductive endpoints, verified {n_eps}")
+    _require(fi.get("total_endpoints") == 29, 'Check failed: fi.get("total_endpoints") == 29')
     med_dir = round(float(np.median(dir_deltas)), 4)
     med_raw = round(float(np.median(raw_deltas)), 4)
-    n_ge = sum(d >= 0 for d in dir_deltas)
-    assert med_dir == 0.0003, f"Unexpected direction-normalized median: {med_dir}"
-    assert med_raw == -0.0007, f"Unexpected raw signed median: {med_raw}"
-    assert n_ge == 17, f"Unexpected inductive>=transductive count: {n_ge}"
+    n_ge = int(sum(d >= 0 for d in dir_deltas))
+    _require(abs(med_dir - round(float(fi["median_direction_normalized_delta"]), 4)) <= 1e-4, f"Direction-normalized median mismatch: live={med_dir} vs json={fi['median_direction_normalized_delta']}")
+    _require(abs(med_raw - round(float(fi["median_raw_signed_delta_inductive_minus_transductive"]), 4)) <= 1e-4, f"Raw signed median mismatch: live={med_raw} vs json={fi['median_raw_signed_delta_inductive_minus_transductive']}")
+    _require(n_ge == int(fi["n_inductive_ge_transductive"]), f"inductive>=transductive count mismatch: live={n_ge} vs json={fi['n_inductive_ge_transductive']}")
     print(
-        f"[2/2] PASS: All {n_eps}/29 fold-inductive SVD NPZs replayed (max|Delta|={max_svd_diff:.6f}): "
+        f"[2/2] PASS: All {n_eps}/29 strictly fold-local tabular sensitivity NPZs replayed (max|Delta|={max_svd_diff:.6f}): "
         f"direction-normalized median={med_dir:+.4f} (inductive>=transductive {n_ge}/29), "
         f"raw signed median={med_raw:+.4f}."
     )
@@ -1355,6 +1657,10 @@ def main():
     ap.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="Repository root containing data/ and results/")
     ap.add_argument("--cache-hill", type=Path, default=None, help="Cache directory for fold-local Hill GPU arrays")
     ap.add_argument("--cache-svd", type=Path, default=None, help="Cache/output directory for 29 fold-inductive SVD NPZs")
+    ap.add_argument("--workers", type=int, default=0, help="Parallel worker processes for --part svd_all (0 = auto)")
+    ap.add_argument("--threads", type=int, default=2, help="Threads per worker for --part svd_all")
+    ap.add_argument("--force", action="store_true", help="Recompute targets even if cached in --cache-svd")
+    ap.add_argument("--release-dir", "--dir", dest="release_dir", type=Path, default=None, help="Flat downloaded Release directory (replay mode)")
     ap.add_argument("--results-dir", type=Path, default=None, help="Directory containing sensitivity JSONs (replay mode)")
     ap.add_argument("--preds-dir", type=Path, default=None, help="Directory containing fold-local CYP NPZs (replay mode)")
     ap.add_argument("--inductive-dir", type=Path, default=None, help="Directory containing 29 fold_inductive__*.npz archives (replay mode)")
@@ -1369,12 +1675,39 @@ def main():
     elif args.part == "hill_local_stack":
         run_hill_local_and_stack(root, cache_hill)
     elif args.part == "svd_all":
-        run_svd_all(root, cache_svd)
+        run_svd_all(root, cache_svd, workers=args.workers, threads=args.threads, force=args.force)
     else:
-        results_dir = (args.results_dir or (root / "results")).resolve()
-        preds_dir = (args.preds_dir or (results_dir / "preds")).resolve()
-        inductive_dir = (args.inductive_dir or cache_svd).resolve()
-        run_replay(root, results_dir, preds_dir, inductive_dir)
+        script_dir = Path(__file__).resolve().parent
+        cwd = Path.cwd().resolve()
+        if args.release_dir is not None:
+            rdir = args.release_dir.resolve()
+            results_dir = args.results_dir.resolve() if args.results_dir else rdir
+            preds_dir = args.preds_dir.resolve() if args.preds_dir else (rdir / "preds" if (rdir / "preds").is_dir() else rdir)
+            inductive_dir = args.inductive_dir.resolve() if args.inductive_dir else rdir
+        elif args.inductive_dir is not None and args.results_dir is None and args.preds_dir is None:
+            idir = args.inductive_dir.resolve()
+            if (idir / "fold_inductive_svd_sensitivity.json").exists():
+                results_dir = idir
+                preds_dir = idir / "preds" if (idir / "preds").is_dir() else idir
+                inductive_dir = idir
+            else:
+                results_dir = (root / "results").resolve()
+                preds_dir = (results_dir / "preds").resolve()
+                inductive_dir = idir
+        elif args.results_dir is None and args.preds_dir is None and args.inductive_dir is None:
+            if (cwd / "fold_inductive_svd_sensitivity.json").exists():
+                results_dir = preds_dir = inductive_dir = cwd
+            elif (script_dir / "fold_inductive_svd_sensitivity.json").exists():
+                results_dir = preds_dir = inductive_dir = script_dir
+            else:
+                results_dir = (root / "results").resolve()
+                preds_dir = (results_dir / "preds").resolve()
+                inductive_dir = cache_svd
+        else:
+            results_dir = (args.results_dir or (root / "results")).resolve()
+            preds_dir = (args.preds_dir or (results_dir / "preds")).resolve()
+            inductive_dir = (args.inductive_dir or cache_svd).resolve()
+        run_replay(results_dir, preds_dir, inductive_dir)
 
 
 if __name__ == "__main__":

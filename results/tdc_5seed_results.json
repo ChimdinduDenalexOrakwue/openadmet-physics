@@ -1090,9 +1090,8 @@
       "tdc_key": "herg",
       "metric": "AUROC",
       "mode": "clean_trva",
-      "protocol_note": "Strictly zero-overlap ablation excising all canonical, neutral-connectivity, and RDKit first-block InChIKey test overlaps from BOTH train and valid partitions (test n=132 untouched).",
       "evaluate_many_full": [
-        0.87,
+        0.871,
         0.007
       ],
       "evaluate_many_maplight": [
@@ -1103,84 +1102,75 @@
         0.875,
         0.01
       ],
-      "exact_mean_4dec": 0.8695,
-      "exact_std_4dec": 0.0069,
-      "exact_mean_maplight_4dec": 0.852,
-      "exact_std_maplight_4dec": 0.0102,
-      "exact_mean_physonly_4dec": 0.8749,
-      "exact_std_physonly_4dec": 0.01,
+      "exact_mean_4dec": 0.8713,
+      "exact_std_4dec": 0.0068,
+      "exact_mean_unrounded": 0.87134,
+      "exact_std_unrounded_ddof0": 0.006779,
       "per_seed": [
         {
           "seed": 1,
           "n_train": 452,
           "n_valid": 64,
+          "test_score": 0.8775,
+          "test_score_unrounded": 0.877467,
+          "manifest_sha256": "b6e58823626a256a05da726d1205bb08c9d9c9bf090fac48376e8da595e03054",
+          "weights": {
+            "Pillar_Physics_QM_Dock": 0.2179,
+            "Pillar_MapLight_Phys_GBDT": 0.1535,
+            "Pillar_Smooth_Dense": 0.1835,
+            "Pillar_Foundation_ResMLP": 0.1751,
+            "Pillar_CheMeleon_DMPNN": 0.2701
+          },
           "n_excised_train": 5,
           "n_excised_valid": 2,
           "post_train_test_overlap": 0,
-          "post_valid_test_overlap": 0,
-          "test_score": 0.8772,
-          "test_score_maplight": 0.8479,
-          "test_score_physonly": 0.8891,
-          "weights": {
-            "Pillar_Physics_QM_Dock": 0.1913,
-            "Pillar_MapLight_Phys_GBDT": 0.1763,
-            "Pillar_Smooth_Dense": 0.1803,
-            "Pillar_Foundation_ResMLP": 0.1654,
-            "Pillar_CheMeleon_DMPNN": 0.2866
-          },
-          "test_score_unrounded": 0.877172
+          "post_valid_test_overlap": 0
         },
         {
           "seed": 2,
           "n_train": 451,
           "n_valid": 65,
+          "test_score": 0.8758,
+          "test_score_unrounded": 0.875847,
+          "manifest_sha256": "d0fadc3bbc51977aefeed9e52cf6efeeedc06eeeeaa97265f83e69117257d686",
+          "weights": {
+            "Pillar_Physics_QM_Dock": 0.2592,
+            "Pillar_MapLight_Phys_GBDT": 0.1886,
+            "Pillar_Smooth_Dense": 0.105,
+            "Pillar_Foundation_ResMLP": 0.4472,
+            "Pillar_CheMeleon_DMPNN": 0.0
+          },
           "n_excised_train": 6,
           "n_excised_valid": 1,
           "post_train_test_overlap": 0,
-          "post_valid_test_overlap": 0,
-          "test_score": 0.8705,
-          "test_score_maplight": 0.8602,
-          "test_score_physonly": 0.8767,
-          "weights": {
-            "Pillar_Physics_QM_Dock": 0.1513,
-            "Pillar_MapLight_Phys_GBDT": 0.2684,
-            "Pillar_Smooth_Dense": 0.0582,
-            "Pillar_Foundation_ResMLP": 0.4234,
-            "Pillar_CheMeleon_DMPNN": 0.0986
-          },
-          "test_score_unrounded": 0.870545
+          "post_valid_test_overlap": 0
         },
         {
           "seed": 3,
           "n_train": 452,
           "n_valid": 64,
+          "test_score": 0.8599,
+          "test_score_unrounded": 0.859941,
+          "manifest_sha256": "6757ce38dbfd6600e49b95ff4ab80e581766402cb5f7188c8d804e213fe2b729",
+          "weights": {
+            "Pillar_Physics_QM_Dock": 0.1344,
+            "Pillar_MapLight_Phys_GBDT": 0.1912,
+            "Pillar_Smooth_Dense": 0.1706,
+            "Pillar_Foundation_ResMLP": 0.3155,
+            "Pillar_CheMeleon_DMPNN": 0.1883
+          },
           "n_excised_train": 5,
           "n_excised_valid": 2,
           "post_train_test_overlap": 0,
-          "post_valid_test_overlap": 0,
-          "test_score": 0.8596,
-          "test_score_maplight": 0.8676,
-          "test_score_physonly": 0.8803,
-          "weights": {
-            "Pillar_Physics_QM_Dock": 0.1418,
-            "Pillar_MapLight_Phys_GBDT": 0.2128,
-            "Pillar_Smooth_Dense": 0.1488,
-            "Pillar_Foundation_ResMLP": 0.3095,
-            "Pillar_CheMeleon_DMPNN": 0.187
-          },
-          "test_score_unrounded": 0.859647
+          "post_valid_test_overlap": 0
         },
         {
           "seed": 4,
           "n_train": 450,
           "n_valid": 66,
-          "n_excised_train": 7,
-          "n_excised_valid": 0,
-          "post_train_test_overlap": 0,
-          "post_valid_test_overlap": 0,
           "test_score": 0.8763,
-          "test_score_maplight": 0.8423,
-          "test_score_physonly": 0.8688,
+          "test_score_unrounded": 0.876289,
+          "manifest_sha256": "e067309bdba164424ac956538aab955a6feec8bdea1e251df5c8e604708d2ccb",
           "weights": {
             "Pillar_Physics_QM_Dock": 0.1205,
             "Pillar_MapLight_Phys_GBDT": 0.471,
@@ -1188,27 +1178,29 @@
             "Pillar_Foundation_ResMLP": 0.0434,
             "Pillar_CheMeleon_DMPNN": 0.0113
           },
-          "test_score_unrounded": 0.876289
+          "n_excised_train": 7,
+          "n_excised_valid": 0,
+          "post_train_test_overlap": 0,
+          "post_valid_test_overlap": 0
         },
         {
           "seed": 5,
           "n_train": 451,
           "n_valid": 65,
+          "test_score": 0.8672,
+          "test_score_unrounded": 0.867158,
+          "manifest_sha256": "6eb416bf5401915f8a6be83d03dbe7bcce096ea904377a7bf4df1c98fed3b375",
+          "weights": {
+            "Pillar_Physics_QM_Dock": 0.2829,
+            "Pillar_MapLight_Phys_GBDT": 0.1938,
+            "Pillar_Smooth_Dense": 0.1807,
+            "Pillar_Foundation_ResMLP": 0.2822,
+            "Pillar_CheMeleon_DMPNN": 0.0605
+          },
           "n_excised_train": 6,
           "n_excised_valid": 1,
           "post_train_test_overlap": 0,
-          "post_valid_test_overlap": 0,
-          "test_score": 0.8638,
-          "test_score_maplight": 0.842,
-          "test_score_physonly": 0.8596,
-          "weights": {
-            "Pillar_Physics_QM_Dock": 0.3184,
-            "Pillar_MapLight_Phys_GBDT": 0.0689,
-            "Pillar_Smooth_Dense": 0.2353,
-            "Pillar_Foundation_ResMLP": 0.2758,
-            "Pillar_CheMeleon_DMPNN": 0.1016
-          },
-          "test_score_unrounded": 0.86377
+          "post_valid_test_overlap": 0
         }
       ],
       "published_tdc_baselines": {
@@ -1217,9 +1209,7 @@
         "Chemprop-RDKit": 0.84,
         "MiniMol": 0.846,
         "CFA": 0.875
-      },
-      "exact_mean_unrounded": 0.869485,
-      "exact_std_unrounded_ddof0": 0.00687
+      }
     }
   }
 }

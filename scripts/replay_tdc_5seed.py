@@ -1,23 +1,31 @@
 #!/usr/bin/env python3
 """Standalone Replay & Provenance Verifier for OpenADMET-PhysNet Release (`v0.1.0-tdc-5seed`).
 
-Verifies:
+Verifies four mandatory stages (failing hard with exit code 1 on any missing, empty,
+duplicate, unbound, or tampered asset):
   1. SHA-256 checksums for every file listed in `SHA256SUMS.txt` (11 TDC 5-seed `.npz`
-     archives, 29 fold-inductive `.npz` archives, provenance & sensitivity JSONs, and
-     training/replay scripts).
+     archives, 4 fold-local Hill+SVD CYP `.npz` archives, 29 fold-inductive `.npz`
+     archives, provenance & sensitivity JSONs, and training/replay scripts).
   2. Exact 0 NaN/Inf across all 55 seed prediction arrays per model (165 arrays total),
      exact identity of `y_test` with official PyTDC `admet_group` locked test splits,
      exact `max|Delta| = 0.0000000000` replay via `admet_group.evaluate_many()`, and exact
      unrounded-first 4-decimal population SDs (`ddof=0`, including `hERG 0.0113` and
      `CYP2D6_Substrate_CarbonMangels 0.0130`).
-  3. Live reconstruction & cryptographic verification of `herg_clean_trva_fitted_row_ids.json`:
-     verifies `6/523` raw undesalted first-block InChIKey overlap vs `7/523` desalted 3-key
-     union overlap, verifies exact `0/0/0` post-clean overlap in BOTH `train` and `valid`
-     across Seeds 1-5, checks every fitted-row index & SHA-256 manifest digest, and ties
-     them directly to `herg_clean_trva_5seed_preds.npz` SHA-256.
-  4. When fold-inductive sensitivity assets (`fold_inductive__*.npz` & JSONs) are present,
-     replays all 29/29 fold-inductive SVD endpoints (`max|Delta| = 0.0`, direction-normalized
-     median `+0.0003`, raw signed median `-0.0007`) and verifies `fold_local_hill_params.json`.
+  3. Cryptographically bound fit-time provenance verification of
+     `herg_clean_trva_fitted_row_ids.json` <-> `herg_clean_trva_5seed_preds.npz`:
+       - Requires exact `5` unique seeds `{1, 2, 3, 4, 5}` (fails hard on empty/missing/
+         duplicate/tampered `per_seed_provenance`).
+       - Verifies `6/523` raw undesalted first-block InChIKey overlap vs `7/523` desalted
+         3-key union overlap, locked test manifest digests, and exact `0/0/0` post-clean
+         overlap in BOTH `train` and `valid` across Seeds 1-5.
+       - Validates EVERY fitted row record (position, `Drug_ID`, canonical SMILES SHA-256,
+         excised row positions, non-empty counts) live against PyTDC splits.
+       - Bidirectionally verifies BOTH embedded fit-time manifests (`fitted_train_sha256`,
+         `fitted_valid_sha256`, `manifest_sha256`, `overlap_count == 0`, row counts) INSIDE
+         `herg_clean_trva_5seed_preds.npz` AND per-seed prediction-array SHA-256 digests
+         INSIDE `herg_clean_trva_fitted_row_ids.json`.
+  4. Replays all 20 fold-local Hill fits + 4/4 fold-local CYP `.npz` archives (`0.6655`)
+     and all 29/29 strictly fold-local tabular sensitivity `.npz` archives (`max|Delta|=0.0`).
 
 Usage:
   python replay_tdc_5seed.py --dir /path/to/downloaded_release_assets --tdc-data /path/to/tdc_cache
@@ -27,7 +35,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -38,6 +45,12 @@ from scipy.stats import spearmanr
 from sklearn.metrics import average_precision_score, matthews_corrcoef, mean_absolute_error, r2_score, roc_auc_score
 from tdc.benchmark_group import admet_group
 
+PROVENANCE_SCHEMA = "fit_time_bound_v2"
+
+def _require(cond: bool, msg: str = "Verification check failed") -> None:
+    if not cond:
+        raise RuntimeError(msg)
+
 
 def _sha256_str(s: str) -> str:
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
@@ -45,6 +58,10 @@ def _sha256_str(s: str) -> str:
 
 def _sha256_file(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def _sha256_array_f64(arr: np.ndarray) -> str:
+    return hashlib.sha256(np.ascontiguousarray(arr, dtype=np.float64).tobytes()).hexdigest()
 
 
 def _canonicalize(smi: str):
@@ -74,6 +91,15 @@ def _ik14(smi: str):
     return MolToInchiKey(m)[:14]
 
 
+def _st_rae(y_true: np.ndarray, y_pred: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> float:
+    mask = np.isfinite(y_true) & np.isfinite(y_pred) & np.isfinite(lo) & np.isfinite(hi)
+    yt, yp, l, h = y_true[mask], y_pred[mask], lo[mask], hi[mask]
+    st_ae_pred = np.maximum(0.0, l - yp) + np.maximum(0.0, yp - h)
+    y_mean = np.full_like(yt, float(np.mean(yt)))
+    st_ae_mean = np.maximum(0.0, l - y_mean) + np.maximum(0.0, y_mean - h)
+    return float(np.sum(st_ae_pred) / np.sum(st_ae_mean))
+
+
 def _compute_metric(y_true: np.ndarray, y_pred: np.ndarray, metric: str, threshold: float = 0.5) -> float:
     mask = np.isfinite(y_true) & np.isfinite(y_pred)
     yt, yp = y_true[mask], y_pred[mask]
@@ -94,44 +120,51 @@ def _compute_metric(y_true: np.ndarray, y_pred: np.ndarray, metric: str, thresho
 
 def verify_sha256(asset_dir: Path) -> int:
     sums_p = asset_dir / "SHA256SUMS.txt"
-    if not sums_p.exists():
-        print("[WARN] SHA256SUMS.txt not found; skipping digest check.")
-        return 0
+    _require(sums_p.exists(), f"Missing mandatory SHA256SUMS.txt in {asset_dir}")
     checked = 0
+    seen_files = set()
     for line in sums_p.read_text().splitlines():
         line = line.strip()
         if not line:
             continue
-        expected, fname = line.split(None, 1)
-        fp = asset_dir / fname.strip()
-        assert fp.exists(), f"Missing asset listed in SHA256SUMS.txt: {fp}"
+        parts = line.split(None, 1)
+        _require(len(parts) == 2, f"Malformed SHA256SUMS.txt line: {line!r}")
+        expected, fname = parts[0], parts[1].strip()
+        _require(len(expected) == 64, f"Invalid SHA-256 digest length for {fname}: {expected!r}")
+        _require(fname not in seen_files, f"Duplicate entry in SHA256SUMS.txt: {fname}")
+        seen_files.add(fname)
+        fp = asset_dir / fname
+        _require(fp.exists(), f"Missing asset listed in SHA256SUMS.txt: {fp}")
         actual = _sha256_file(fp)
-        assert actual == expected, f"SHA-256 mismatch on {fname}: {actual} != {expected}"
+        _require(actual == expected, f"SHA-256 mismatch on {fname}: {actual} != {expected}")
         checked += 1
+    _require(checked > 0, "SHA256SUMS.txt contains 0 entries!")
     print(f"[1/4] PASS: Verified SHA-256 digests for {checked} release files.")
     return checked
 
 
 def replay_tdc_all(asset_dir: Path, group) -> None:
     res_p = asset_dir / "tdc_5seed_results.json"
-    assert res_p.exists(), f"Missing {res_p}"
+    _require(res_p.exists(), f"Missing {res_p}")
     res = json.loads(res_p.read_text())
 
     max_diff = 0.0
     max_sd_diff = 0.0
     n_suites = 0
     sections = [
-        ("official_unmodified", "official"),
-        ("zero_leakage_trva_ablation", "clean_trva"),
+        ("official_unmodified", "official", 10),
+        ("zero_leakage_trva_ablation", "clean_trva", 1),
     ]
-    for section, mode in sections:
-        for name, rec in res[section].items():
+    for section, mode, expected_cnt in sections:
+        sec_dict = res.get(section)
+        _require(isinstance(sec_dict, dict) and len(sec_dict) == expected_cnt, f"Expected {expected_cnt} suites in {section}, found {0 if not isinstance(sec_dict, dict) else len(sec_dict)}")
+        for name, rec in sec_dict.items():
             key = rec["tdc_key"]
             npz_p = asset_dir / f"{key}_{mode}_5seed_preds.npz"
-            assert npz_p.exists(), f"Missing prediction archive: {npz_p}"
-            z = np.load(npz_p)
+            _require(npz_p.exists(), f"Missing prediction archive: {npz_p}")
+            z = np.load(npz_p, allow_pickle=False)
             y_ref = group.get(name)["test"]["Y"].to_numpy()
-            assert np.allclose(z["y_test"], y_ref, equal_nan=True), f"y_test mismatch on {name}"
+            _require(np.allclose(z["y_test"], y_ref, equal_nan=True), f"y_test mismatch on {name}")
 
             for tag, field in [
                 ("full", "evaluate_many_full"),
@@ -141,13 +174,13 @@ def replay_tdc_all(asset_dir: Path, group) -> None:
                 preds = []
                 for s in range(1, 6):
                     arr = z[f"seed_{s}_{tag}"]
-                    assert len(arr) == len(y_ref), f"Length mismatch on {name} seed {s} ({tag})"
-                    assert np.all(np.isfinite(arr)), f"Non-finite values in {npz_p.name} seed_{s}_{tag}"
+                    _require(len(arr) == len(y_ref), f"Length mismatch on {name} seed {s} ({tag})")
+                    _require(np.all(np.isfinite(arr)), f"Non-finite values in {npz_p.name} seed_{s}_{tag}")
                     preds.append({key: arr})
                 got = group.evaluate_many(preds)[key]
                 want = rec[field]
                 max_diff = max(max_diff, abs(got[0] - want[0]), abs(got[1] - want[1]))
-                assert got == want, f"evaluate_many mismatch on {name} ({mode}/{tag}): got={got} != want={want}"
+                _require(got == want, f"evaluate_many mismatch on {name} ({mode}/{tag}): got={got} != want={want}")
 
             # Verify unrounded-before-rounding population SD (ddof=0) & mean
             raws = np.array(
@@ -157,16 +190,16 @@ def replay_tdc_all(asset_dir: Path, group) -> None:
             m4 = round(float(np.mean(raws)), 4)
             s4 = round(float(np.std(raws, ddof=0)), 4)
             max_sd_diff = max(max_sd_diff, abs(m4 - rec["exact_mean_4dec"]), abs(s4 - rec["exact_std_4dec"]))
-            assert m4 == rec["exact_mean_4dec"], f"Mean 4-dec mismatch on {name}: {m4} != {rec['exact_mean_4dec']}"
-            assert s4 == rec["exact_std_4dec"], f"Unrounded SD 4-dec mismatch on {name}: {s4} != {rec['exact_std_4dec']}"
+            _require(m4 == rec["exact_mean_4dec"], f"Mean 4-dec mismatch on {name}: {m4} != {rec['exact_mean_4dec']}")
+            _require(s4 == rec["exact_std_4dec"], f"Unrounded SD 4-dec mismatch on {name}: {s4} != {rec['exact_std_4dec']}")
 
             n_suites += 1
             print(
                 f"  [OK] {mode:10s} | {name:32s} | evaluate_many={rec['evaluate_many_full'][0]:.3f} +/- {rec['evaluate_many_full'][1]:.3f} | exact={m4:.4f} +/- {s4:.4f}"
             )
 
-    assert n_suites == 11, f"Expected 11 suites (10 official + 1 hERG clean_trva), verified {n_suites}"
-    assert max_diff == 0.0 and max_sd_diff == 0.0
+    _require(n_suites == 11, f"Expected 11 suites (10 official + 1 hERG clean_trva), verified {n_suites}")
+    _require(max_diff == 0.0 and max_sd_diff == 0.0, 'Check failed: max_diff == 0.0 and max_sd_diff == 0.0')
     print(
         f"[2/4] PASS: Replayed {n_suites}/11 TDC 5-seed suites (55 seeds) via admet_group.evaluate_many() "
         f"(max|Delta|={max_diff:.10f}) & verified exact unrounded population SDs (hERG=0.0113, CYP2D6_Sub=0.0130)."
@@ -175,13 +208,22 @@ def replay_tdc_all(asset_dir: Path, group) -> None:
 
 def verify_herg_trva_provenance(asset_dir: Path, group) -> None:
     prov_p = asset_dir / "herg_clean_trva_fitted_row_ids.json"
-    if not prov_p.exists():
-        print("[3/4] SKIP: herg_clean_trva_fitted_row_ids.json not present in asset_dir.")
-        return
+    _require(prov_p.exists(), f"Missing mandatory provenance file: {prov_p}")
     prov = json.loads(prov_p.read_text())
-    preds_p = asset_dir / prov["preds_archive_filename"]
-    assert preds_p.exists(), f"Missing {preds_p}"
-    assert _sha256_file(preds_p) == prov["preds_archive_sha256"], "Provenance archive SHA-256 mismatch!"
+
+    _require(prov.get("benchmark") == "hERG", f"Unexpected benchmark: {prov.get('benchmark')}")
+    _require(prov.get("tdc_key") == "herg", f"Unexpected tdc_key: {prov.get('tdc_key')}")
+    _require(prov.get("mode") == "clean_trva", f"Unexpected mode: {prov.get('mode')}")
+    _require(prov.get("provenance_schema") == PROVENANCE_SCHEMA, f"Expected provenance_schema={PROVENANCE_SCHEMA!r}, got {prov.get('provenance_schema')!r}")
+
+    preds_fname = prov.get("preds_archive_filename")
+    _require(preds_fname == "herg_clean_trva_5seed_preds.npz", f"Unexpected preds_archive_filename: {preds_fname}")
+    preds_p = asset_dir / preds_fname
+    _require(preds_p.exists(), f"Missing {preds_p}")
+    _require(_sha256_file(preds_p) == prov["preds_archive_sha256"], "Provenance archive SHA-256 mismatch!")
+
+    z = np.load(preds_p, allow_pickle=False)
+    _require("provenance_schema" in z.files and str(z["provenance_schema"].item()) == PROVENANCE_SCHEMA, f"{preds_p.name} missing embedded provenance_schema={PROVENANCE_SCHEMA!r}")
 
     bench = group.get("hERG")
     tv_df, te_df = bench["train_val"], bench["test"]
@@ -193,6 +235,13 @@ def verify_herg_trva_provenance(asset_dir: Path, group) -> None:
     te_conn_s = set(te_conn) - {None}
     te_ik14_u = ({_ik14(s) for s in te_can} | {_ik14(c) for c in te_conn}) - {None}
 
+    # Verify locked test summary digests
+    lts = prov.get("locked_test_summary")
+    _require(isinstance(lts, dict), "Missing locked_test_summary in provenance JSON!")
+    _require(lts.get("n_test") == len(te_df) == 132, 'Check failed: lts.get("n_test") == len(te_df) == 132')
+    _require(lts.get("test_can_smiles_manifest_sha256") == _sha256_str("\n".join(_sha256_str(s) for s in te_can)), 'Check failed: lts.get("test_can_smiles_manifest_sha256") == _sha256_str("\\n".join(_sha256_str(s) for s in te_can))')
+    _require(lts.get("y_test_sha256") == _sha256_array_f64(te_df["Y"].to_numpy(dtype=np.float64)), 'Check failed: lts.get("y_test_sha256") == _sha256_array_f64(te_df["Y"].to_numpy(dtype=np.float64))')
+
     # Verify exact 6/523 raw first-block InChIKey vs 7/523 3-key union
     n_raw_ik = sum(_ik14(s) in te_ik_raw_s for s in tv_df["Drug"])
     n_3key = 0
@@ -201,46 +250,149 @@ def verify_herg_trva_provenance(asset_dir: Path, group) -> None:
         cn = _connectivity(cs)
         if (cs in te_can_s) or (cn in te_conn_s) or (_ik14(cs) in te_ik14_u) or (_ik14(cn) in te_ik14_u):
             n_3key += 1
-    assert n_raw_ik == 6 and n_3key == 7, f"Expected 6/523 raw vs 7/523 union, got {n_raw_ik}/{n_3key}"
+    _require(n_raw_ik == 6 and n_3key == 7, f"Expected 6/523 raw vs 7/523 union, got {n_raw_ik}/{n_3key}")
+    tva = prov.get("train_val_overlap_audit")
+    _require(isinstance(tva, dict), "Missing train_val_overlap_audit in provenance JSON!")
+    _require(tva.get("n_train_val") == len(tv_df) == 523, 'Check failed: tva.get("n_train_val") == len(tv_df) == 523')
+    _require(tva.get("raw_undesalted_first_block_inchikey_overlap") == "6/523", 'Check failed: tva.get("raw_undesalted_first_block_inchikey_overlap") == "6/523"')
+    _require(tva.get("three_key_union_overlap") == "7/523", 'Check failed: tva.get("three_key_union_overlap") == "7/523"')
+    _require(len(tva.get("raw_undesalted_ik14_matches", [])) == 6, 'Check failed: len(tva.get("raw_undesalted_ik14_matches", [])) == 6')
+    _require(len(tva.get("three_key_union_matches", [])) == 7, 'Check failed: len(tva.get("three_key_union_matches", [])) == 7')
 
-    # Reconstruct all 5 seeds & match fitted row indices + SHA-256 manifests + 0/0/0 overlap
-    for sp in prov["per_seed_provenance"]:
-        seed = sp["seed"]
+    # Hard check: require EXACTLY 5 unique seeds {1, 2, 3, 4, 5} (fail hard on empty/missing/duplicate!)
+    per_seed = prov.get("per_seed_provenance")
+    _require(isinstance(per_seed, list) and len(per_seed) == 5, f"Invalid per_seed_provenance: expected list of length 5, got {type(per_seed).__name__} len={len(per_seed) if isinstance(per_seed, list) else 'N/A'}")
+    seeds_seen = [int(sp["seed"]) for sp in per_seed]
+    _require(len(set(seeds_seen)) == 5 and set(seeds_seen) == {1, 2, 3, 4, 5}, f"Invalid seed set in per_seed_provenance: {seeds_seen}; expected exact {{1, 2, 3, 4, 5}}")
+
+    # Reconstruct ALL 5 seeds & bidirectionally verify every fitted row record + embedded .npz fit-time binding
+    for sp in per_seed:
+        seed = int(sp["seed"])
         tr_raw, va_raw = group.get_train_valid_split(benchmark="hERG", split_type="default", seed=seed)
-        for part_name, df_part, key_pos, key_man, key_exc in [
-            ("train", tr_raw, "fitted_train_row_positions", "fitted_train_manifest_sha256", "n_excised_train"),
-            ("valid", va_raw, "fitted_valid_row_positions", "fitted_valid_manifest_sha256", "n_excised_valid"),
-        ]:
-            fit_pos, fit_hashes = [], []
-            n_exc = 0
+        part_stats = {}
+        for part_name, df_part in [("train", tr_raw), ("valid", va_raw)]:
+            fit_pos, fit_dids, fit_hashes, exc_pos = [], [], [], []
             for pos in range(len(df_part)):
-                cs = _canonicalize(df_part.iloc[pos]["Drug"])
+                row = df_part.iloc[pos]
+                cs = _canonicalize(row["Drug"])
                 cn = _connectivity(cs)
+                did = None if (row["Drug_ID"] != row["Drug_ID"]) else str(row["Drug_ID"])
                 if (cs in te_can_s) or (cn in te_conn_s) or (_ik14(cs) in te_ik14_u) or (_ik14(cn) in te_ik14_u):
-                    n_exc += 1
+                    exc_pos.append(int(pos))
                 else:
-                    fit_pos.append(pos)
+                    # Independently assert zero test overlap on every kept row
+                    _require((cs not in te_can_s) and (cn not in te_conn_s), 'Check failed: (cs not in te_can_s) and (cn not in te_conn_s)')
+                    _require((_ik14(cs) not in te_ik14_u) and (_ik14(cn) not in te_ik14_u), 'Check failed: (_ik14(cs) not in te_ik14_u) and (_ik14(cn) not in te_ik14_u)')
+                    fit_pos.append(int(pos))
+                    fit_dids.append(did)
                     fit_hashes.append(_sha256_str(cs))
-            assert fit_pos == sp[key_pos], f"Seed {seed} {part_name} fitted_row_positions mismatch!"
-            assert _sha256_str("\n".join(fit_hashes)) == sp[key_man], f"Seed {seed} {part_name} manifest SHA-256 mismatch!"
-            assert n_exc == sp[key_exc], f"Seed {seed} {part_name} excised count mismatch!"
+
+            n_raw = int(len(df_part))
+            n_fit = int(len(fit_pos))
+            n_exc = int(len(exc_pos))
+            _require(n_fit > 0 and n_fit + n_exc == n_raw, f"Seed {seed} {part_name} invalid counts!")
+
+            _require(sp.get(f"n_{part_name}_raw") == n_raw, f"Seed {seed} n_{part_name}_raw mismatch!")
+            _require(sp.get(f"n_{part_name}_fitted") == n_fit, f"Seed {seed} n_{part_name}_fitted mismatch!")
+            _require(sp.get(f"n_excised_{part_name}") == n_exc, f"Seed {seed} n_excised_{part_name} mismatch!")
+            _require(sp.get(f"post_clean_{part_name}_test_overlap") == {
+                "canonical": 0,
+                "connectivity": 0,
+                "first_block_inchikey": 0,
+            }, f"Seed {seed} {part_name} post_clean overlap dict invalid!")
+
+            got_pos = sp.get(f"fitted_{part_name}_row_positions")
+            got_dids = sp.get(f"fitted_{part_name}_drug_ids")
+            got_hashes = sp.get(f"fitted_{part_name}_can_smiles_sha256")
+            got_man = sp.get(f"fitted_{part_name}_manifest_sha256")
+            got_exc = sp.get(f"excised_{part_name}_records")
+
+            _require(isinstance(got_pos, list) and len(got_pos) == n_fit and got_pos == fit_pos, f"Seed {seed} {part_name} fitted_row_positions mismatch!")
+            _require(isinstance(got_dids, list) and len(got_dids) == n_fit and got_dids == fit_dids, f"Seed {seed} {part_name} fitted_drug_ids mismatch!")
+            _require(isinstance(got_hashes, list) and len(got_hashes) == n_fit and got_hashes == fit_hashes, f"Seed {seed} {part_name} fitted_can_smiles_sha256 mismatch!")
+            expected_part_man = _sha256_str("\n".join(fit_hashes))
+            _require(got_man == expected_part_man, f"Seed {seed} {part_name} manifest SHA-256 mismatch!")
+            _require(isinstance(got_exc, list) and [int(r["split_row_pos"]) for r in got_exc] == exc_pos, f"Seed {seed} {part_name} excised_records mismatch!")
+            part_stats[part_name] = (n_fit, n_exc, expected_part_man)
+
+        n_tr_fit, n_exc_tr, tr_man = part_stats["train"]
+        n_va_fit, n_exc_va, va_man = part_stats["valid"]
+        expected_combined_man = _sha256_str(
+            f"schema={PROVENANCE_SCHEMA}|mode=clean_trva|seed={seed}|"
+            f"n_tr={n_tr_fit}|n_va={n_va_fit}|exc_tr={n_exc_tr}|exc_va={n_exc_va}|ov=0|"
+            f"tr={tr_man}|va={va_man}"
+        )
+
+        # Verify JSON combined manifest & zero overlap
+        _require(sp.get("overlap_count") == 0, f"Seed {seed} JSON overlap_count != 0")
+        _require(sp.get("manifest_sha256") == expected_combined_man, f"Seed {seed} JSON combined manifest_sha256 mismatch!")
+
+        # Verify embedded fit-time binding INSIDE herg_clean_trva_5seed_preds.npz
+        for req_k in (
+            f"seed_{seed}_fitted_train_sha256",
+            f"seed_{seed}_fitted_valid_sha256",
+            f"seed_{seed}_manifest_sha256",
+            f"seed_{seed}_overlap_count",
+            f"seed_{seed}_n_train_fitted",
+            f"seed_{seed}_n_valid_fitted",
+            f"seed_{seed}_n_excised_train",
+            f"seed_{seed}_n_excised_valid",
+        ):
+            _require(req_k in z.files, f"{preds_p.name} missing embedded fit-time binding key: {req_k}")
+        _require(str(z[f"seed_{seed}_fitted_train_sha256"].item()) == tr_man, f"NPZ seed {seed} train SHA-256 mismatch!")
+        _require(str(z[f"seed_{seed}_fitted_valid_sha256"].item()) == va_man, f"NPZ seed {seed} valid SHA-256 mismatch!")
+        _require(str(z[f"seed_{seed}_manifest_sha256"].item()) == expected_combined_man, f"NPZ seed {seed} combined manifest SHA-256 mismatch!")
+        _require(int(z[f"seed_{seed}_overlap_count"].reshape(-1)[0]) == 0, f"NPZ seed {seed} overlap_count != 0!")
+        _require(int(z[f"seed_{seed}_n_train_fitted"].reshape(-1)[0]) == n_tr_fit, f"NPZ seed {seed} n_train_fitted mismatch!")
+        _require(int(z[f"seed_{seed}_n_valid_fitted"].reshape(-1)[0]) == n_va_fit, f"NPZ seed {seed} n_valid_fitted mismatch!")
+        _require(int(z[f"seed_{seed}_n_excised_train"].reshape(-1)[0]) == n_exc_tr, f"NPZ seed {seed} n_excised_train mismatch!")
+        _require(int(z[f"seed_{seed}_n_excised_valid"].reshape(-1)[0]) == n_exc_va, f"NPZ seed {seed} n_excised_valid mismatch!")
+
+        # Verify reverse binding: per-seed prediction array SHA-256 digests recorded in JSON match live NPZ arrays!
+        pa_shas = sp.get("pred_arrays_sha256")
+        _require(isinstance(pa_shas, dict), f"Seed {seed} missing pred_arrays_sha256 in provenance JSON!")
+        for tag in ("full", "maplight", "physonly"):
+            live_sha = _sha256_array_f64(z[f"seed_{seed}_{tag}"])
+            _require(pa_shas.get(tag) == live_sha, f"Seed {seed} prediction-array SHA-256 mismatch for {tag}: json={pa_shas.get(tag)} != npz={live_sha}")
+
     print(
-        "[3/4] PASS: Reconstructed & verified hERG clean_trva provenance across 5/5 seeds "
-        "(6/523 raw first-block InChIKey vs 7/523 3-key union; exact 0/0/0 overlap in train & valid; SHA-256 bound)."
+        "[3/4] PASS: Reconstructed & bidirectionally verified hERG clean_trva fit-time provenance across 5/5 seeds "
+        "(6/523 raw IK14 vs 7/523 union; every row position/Drug_ID/SMILES-SHA256 verified; exact 0/0/0 overlap; "
+        "embedded NPZ fit-time manifests <-> JSON prediction-array SHA-256s bound)."
     )
 
 
 def verify_fold_inductive_assets(asset_dir: Path) -> None:
-    fi_p = asset_dir / "fold_inductive_svd_sensitivity.json"
-    if not fi_p.exists():
-        print("[4/4] SKIP: fold_inductive_svd_sensitivity.json not present in asset_dir.")
-        return
-    fi = json.loads(fi_p.read_text())
+    # 1. Verify fold-local Hill params + 4/4 fold-local CYP NPZs
     hill_p = asset_dir / "fold_local_hill_params.json"
-    if hill_p.exists():
-        hill = json.loads(hill_p.read_text())
-        assert sum(len(v) for v in hill["fold_local_hill_parameters"].values()) == 20
-        assert hill["macro_summary_physnet_full"]["macro_mae"] == 0.6655
+    fl_cyp_p = asset_dir / "openadmet__cyp_inhibition_fold_local_inductive.json"
+    _require(hill_p.exists(), f"Missing mandatory {hill_p}")
+    _require(fl_cyp_p.exists(), f"Missing mandatory {fl_cyp_p}")
+    hill = json.loads(hill_p.read_text())
+    fl_cyp = json.loads(fl_cyp_p.read_text())
+    _require(hill["fold_local_hill_parameters"] == fl_cyp["fold_local_hill_parameters"], 'Check failed: hill["fold_local_hill_parameters"] == fl_cyp["fold_local_hill_parameters"]')
+    _require(sum(len(v) for v in hill["fold_local_hill_parameters"].values()) == 20, 'Check failed: sum(len(v) for v in hill["fold_local_hill_parameters"].values()) == 20')
+    cyp_maes, cyp_raes = [], []
+    for tcol, td in fl_cyp["targets"].items():
+        safe = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
+        npz_p = asset_dir / f"openadmet__cyp_inhibition_fold_local_inductive__{safe}.npz"
+        _require(npz_p.exists(), f"Missing fold-local CYP archive: {npz_p}")
+        z = np.load(npz_p, allow_pickle=False)
+        mae = float(_compute_metric(z["y_te"], z["te_full"], "MAE"))
+        rae = float(_st_rae(z["y_te"], z["te_full"], z["conf_low"], z["conf_high"]))
+        rec = td["models"]["OpenADMET_PhysNet_Full"]
+        _require(abs(round(mae, 4) - rec["test_mae"]) == 0.0, 'Check failed: abs(round(mae, 4) - rec["test_mae"]) == 0.0')
+        _require(abs(round(rae, 4) - rec["test_st_rae"]) == 0.0, 'Check failed: abs(round(rae, 4) - rec["test_st_rae"]) == 0.0')
+        cyp_maes.append(mae)
+        cyp_raes.append(rae)
+    _require(round(float(np.mean(cyp_maes)), 4) == hill["macro_summary_physnet_full"]["macro_mae"] == 0.6655, 'Check failed: round(float(np.mean(cyp_maes)), 4) == hill["macro_summary_physnet_full"]["macro_mae"] == 0.6655')
+    _require(round(float(np.mean(cyp_raes)), 4) == hill["macro_summary_physnet_full"]["macro_st_rae"] == 0.5666, 'Check failed: round(float(np.mean(cyp_raes)), 4) == hill["macro_summary_physnet_full"]["macro_st_rae"] == 0.5666')
+
+    # 2. Verify all 29/29 strictly fold-local tabular sensitivity NPZs
+    fi_p = asset_dir / "fold_inductive_svd_sensitivity.json"
+    _require(fi_p.exists(), f"Missing mandatory {fi_p}")
+    fi = json.loads(fi_p.read_text())
+    _require(fi.get("strictly_fold_local_tabular") is True, "fold_inductive_svd_sensitivity.json missing strictly_fold_local_tabular=True flag!")
 
     n_eps = 0
     max_diff = 0.0
@@ -249,25 +401,34 @@ def verify_fold_inductive_assets(asset_dir: Path) -> None:
         for tcol, td in b["targets"].items():
             safe = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
             npz_p = asset_dir / f"fold_inductive__{btag}__{safe}.npz"
-            assert npz_p.exists(), f"Missing fold-inductive archive: {npz_p}"
-            z = np.load(npz_p)
-            assert np.all(np.isfinite(z["te_full_inductive"]))
+            _require(npz_p.exists(), f"Missing fold-inductive archive: {npz_p}")
+            z = np.load(npz_p, allow_pickle=False)
+            _require(np.all(np.isfinite(z["te_full_inductive"])), 'Check failed: np.all(np.isfinite(z["te_full_inductive"]))')
             th = float(z["oof_threshold"][0]) if "oof_threshold" in z.files else float(td.get("oof_threshold_inductive", 0.5))
             sc = float(_compute_metric(z["y_te"], z["te_full_inductive"], td["metric"], threshold=th))
-            diff = abs(round(sc, 4) - td["fold_inductive_svd_test"])
+            sc4 = round(sc, 4)
+            diff = abs(sc4 - td["fold_inductive_svd_test"])
             max_diff = max(max_diff, diff)
-            assert diff <= 1e-4, f"Fold-inductive mismatch on {btag}/{tcol}: {sc:.4f} vs {td['fold_inductive_svd_test']}"
+            _require(diff <= 1e-4, f"Fold-inductive mismatch on {btag}/{tcol}: {sc4:.4f} vs {td['fold_inductive_svd_test']}")
             sign = 1.0 if td["higher_is_better"] else -1.0
-            dir_deltas.append(round(sign * (round(sc, 4) - td["transductive_svd_test"]), 4))
-            raw_deltas.append(round(round(sc, 4) - td["transductive_svd_test"], 4))
+            d_dir = round(sign * (sc4 - td["transductive_svd_test"]), 4)
+            d_raw = round(sc4 - td["transductive_svd_test"], 4)
+            _require(abs(d_dir - td["delta_inductive_minus_transductive"]) <= 1e-4, 'Check failed: abs(d_dir - td["delta_inductive_minus_transductive"]) <= 1e-4')
+            _require(abs(d_raw - td["raw_signed_delta_inductive_minus_transductive"]) <= 1e-4, 'Check failed: abs(d_raw - td["raw_signed_delta_inductive_minus_transductive"]) <= 1e-4')
+            dir_deltas.append(d_dir)
+            raw_deltas.append(d_raw)
             n_eps += 1
-    assert n_eps == 29
+    _require(n_eps == 29 and fi.get("total_endpoints") == 29, 'Check failed: n_eps == 29 and fi.get("total_endpoints") == 29')
     med_dir = round(float(np.median(dir_deltas)), 4)
     med_raw = round(float(np.median(raw_deltas)), 4)
-    assert med_dir == 0.0003 and med_raw == -0.0007
+    n_ge = int(sum(d >= 0 for d in dir_deltas))
+    _require(abs(med_dir - round(float(fi["median_direction_normalized_delta"]), 4)) <= 1e-4, 'Check failed: abs(med_dir - round(float(fi["median_direction_normalized_delta"]), 4)) <= 1e-4')
+    _require(abs(med_raw - round(float(fi["median_raw_signed_delta_inductive_minus_transductive"]), 4)) <= 1e-4, 'Check failed: abs(med_raw - round(float(fi["median_raw_signed_delta_inductive_minus_transductive"]), 4)) <= 1e-4')
+    _require(n_ge == int(fi["n_inductive_ge_transductive"]), 'Check failed: n_ge == int(fi["n_inductive_ge_transductive"])')
     print(
-        f"[4/4] PASS: Replayed all {n_eps}/29 fold-inductive SVD NPZ archives (max|Delta|={max_diff:.6f}; "
-        f"dir-norm median={med_dir:+.4f}, raw signed median={med_raw:+.4f}) & verified 20 fold-local Hill fits (0.6655)."
+        f"[4/4] PASS: Replayed all {n_eps}/29 strictly fold-local tabular sensitivity NPZ archives (max|Delta|={max_diff:.6f}; "
+        f"dir-norm median={med_dir:+.4f}, inductive>=transductive {n_ge}/29, raw signed median={med_raw:+.4f}) "
+        f"& verified 20 fold-local Hill fits + 4/4 CYP NPZs (0.6655)."
     )
 
 
