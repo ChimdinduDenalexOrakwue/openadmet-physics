@@ -7,9 +7,9 @@
 [![Clean Splits](https://img.shields.io/badge/splits-tautomer--clean%20(17%2F17)-007A5E)](#headline-results)
 [![License: MIT](https://img.shields.io/badge/license-MIT-47505E)](LICENSE)
 
-## Why New Drugs Fail Safety Tests
+## Why Early Drug Safety Screening Matters
 
-About **40%** of new small-molecule drugs fail late in human trials. Most do not fail because they miss their target. They fail because of safety or metabolism risks in the body. A drug can block liver cleanup enzymes (**CYP450**), clog a heart rhythm channel (**hERG**), harm the liver (**DILI**), turn on drug-clearing genes (**PXR**), or leave the blood too fast.
+In Hwang et al. (*JAMA Internal Medicine*, 2016), **57%** of late-stage clinical failures stem from inadequate efficacy and **17%** stem from safety concerns. That makes early ADMET screening essential to flag toxic or poorly absorbed drugs before costly trials. A drug can block liver cleanup enzymes (**CYP450**), clog a heart rhythm channel (**hERG**), harm the liver (**DILI**), turn on drug-clearing genes (**PXR**), or leave the blood too fast.
 
 **OpenADMET-PhysNet** predicts these drug risks before wet-lab tests. It blends 2D and 3D chemistry, quantum math, 3D protein docking, and neural models. All results cover **17 public suites, 29 safety and metabolism tests, and 48,261 unique molecules**.
 
@@ -133,6 +133,9 @@ uv run python verify_openadmet.py --ci
 ```bash
 mkdir -p tdc_5seed_assets && cd tdc_5seed_assets
 gh release download v0.1.0-tdc-5seed -R ChimdinduDenalexOrakwue/openadmet-physics
+
+# Install replay dependencies in a clean Python 3.11–3.13 environment
+pip install PyTDC rdkit numpy scipy scikit-learn
 
 # Replay all 11 5-seed TDC admet_group archives + SHA-256 checks
 python replay_tdc_5seed.py --dir .
