@@ -45,10 +45,10 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent
-if str(ROOT / "src") not in sys.path:
-    sys.path.insert(0, str(ROOT / "src"))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-from openadmet_physics.metrics_and_stats import bootstrap_ci, compute_metric, st_rae
+from src.metrics_and_stats import bootstrap_ci, compute_metric, st_rae
 
 CUR = ROOT / "data" / "curated"
 FEAT = ROOT / "data" / "features"
@@ -68,7 +68,7 @@ def _holm_adjust(pvals: list[float]) -> list[float]:
 
 
 def check_zero_leakage(ci_mode: bool = False):
-    from openadmet_physics.curate_datasets import canonical_connectivity, canonicalize_smiles, inchi_key14
+    from src.curate_datasets import canonical_connectivity, canonicalize_smiles, inchi_key14
 
     # Always verify first-block InChIKey chemical invariants live
     assert inchi_key14("CCOP(=O)(Sc1ccccc1)Sc1ccccc1") == inchi_key14("CCO[P+]([O-])(Sc1ccccc1)Sc1ccccc1")
@@ -324,8 +324,30 @@ def check_live_benchmark_recomputation(ci_mode: bool = False):
         assert abs(round(float(np.mean(maes)), 4) - fl["macro_summary"]["OpenADMET_PhysNet_Full"]["macro_mae"]) <= 1e-4
         hill_params_p = RES / "fold_local_hill_params.json"
         if hill_params_p.exists():
+            import math
             hp = json.loads(hill_params_p.read_text())
             assert hp["fold_local_hill_parameters"] == fl["fold_local_hill_parameters"]
+            for src_name, hmap in (("fold_local_hill_params.json", hp["fold_local_hill_parameters"]), ("openadmet__cyp_inhibition_fold_local_inductive.json", fl["fold_local_hill_parameters"])):
+                assert isinstance(hmap, dict) and set(hmap.keys()) == {"CYP1A2", "CYP2C9", "CYP2D6", "CYP3A4"}, f"Invalid Hill enzymes in {src_name}"
+                for iso, recs in hmap.items():
+                    assert isinstance(recs, list) and len(recs) == 5, f"Invalid fold count for {iso}"
+                    seen = set()
+                    nfits = []
+                    for r in recs:
+                        assert isinstance(r, dict) and set(r.keys()) == {"fold", "n_fit_drc", "params_b_delta_slope", "train_fold_fit_mae"}
+                        f = r["fold"]
+                        assert isinstance(f, int) and not isinstance(f, bool) and 0 <= f <= 4 and f not in seen
+                        seen.add(f)
+                        nf = r["n_fit_drc"]
+                        assert isinstance(nf, int) and not isinstance(nf, bool) and nf >= 100
+                        nfits.append(nf)
+                        ps = r["params_b_delta_slope"]
+                        assert isinstance(ps, list) and len(ps) == 3
+                        assert all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(float(x)) for x in ps)
+                        assert -0.5 <= float(ps[0]) <= 0.8 and -1.5 <= float(ps[1]) <= 1.5 and 0.4 <= float(ps[2]) <= 2.0
+                        fm = r["train_fold_fit_mae"]
+                        assert isinstance(fm, (int, float)) and not isinstance(fm, bool) and math.isfinite(float(fm)) and 0.0 < float(fm) < 4.85
+                    assert seen == {0, 1, 2, 3, 4} and sum(nfits) % 4 == 0 and all(0 < nf < sum(nfits) // 4 for nf in nfits)
             assert sum(len(v) for v in hp["fold_local_hill_parameters"].values()) == 20
         extra_verified.append("4/4 fold-local Hill+SVD CYP")
 
@@ -373,7 +395,7 @@ def check_unit_tests(ci_mode: bool = False):
     step_tag = "[3/5]" if ci_mode else "[4/6]"
     print(f"{step_tag} Running unit & chemical invariant tests (tests/test_openadmet.py)...")
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT / "src")
+    env["PYTHONPATH"] = str(ROOT)
     r = subprocess.run([sys.executable, str(ROOT / "tests" / "test_openadmet.py")], env=env, capture_output=True, text=True)
     assert r.returncode == 0, f"Unit tests failed:\n{r.stdout}\n{r.stderr}"
     print("  PASS:", r.stdout.strip().splitlines()[-1])
@@ -383,13 +405,13 @@ def check_cli_smoke(ci_mode: bool = False):
     step_tag = "[4/5]" if ci_mode else "[5/6]"
     print(f"{step_tag} Running CLI smoke tests...")
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT / "src")
+    env["PYTHONPATH"] = str(ROOT)
 
-    r0 = subprocess.run([sys.executable, "-m", "openadmet_physics.predict_cli", "inspect"], cwd=str(ROOT), env=env, capture_output=True, text=True)
+    r0 = subprocess.run([sys.executable, "-m", "src.predict_cli", "inspect"], cwd=str(ROOT), env=env, capture_output=True, text=True)
     assert r0.returncode == 0 and "Zero-Leakage: True" in r0.stdout, f"CLI inspect failed: {r0.stderr}"
 
     r1 = subprocess.run(
-        [sys.executable, "-m", "openadmet_physics.predict_cli", "featurize", "--json", "--smiles",
+        [sys.executable, "-m", "src.predict_cli", "featurize", "--json", "--smiles",
          "COc1ccc(CCN2CCC(Nc3nc4ccccc4n3Cc3ccc(F)cc3)CC2)cc1",
          "CC(=O)N1CCN(c2ccc(OC[C@H]3CO[C@](Cn4ccnc4)(c4ccc(Cl)cc4Cl)O3)cc2)CC1"],
         cwd=str(ROOT), env=env, capture_output=True, text=True,
@@ -401,7 +423,7 @@ def check_cli_smoke(ci_mode: bool = False):
     bundle_p = RES / "cli_models" / "openadmet_deploy_models.joblib"
     if not ci_mode and bundle_p.exists():
         r2 = subprocess.run(
-            [sys.executable, "-m", "openadmet_physics.predict_cli", "predict", "--json", "--smiles",
+            [sys.executable, "-m", "src.predict_cli", "predict", "--json", "--smiles",
              "COc1ccc(CCN2CCC(Nc3nc4ccccc4n3Cc3ccc(F)cc3)CC2)cc1"],
             cwd=str(ROOT), env=env, capture_output=True, text=True,
         )

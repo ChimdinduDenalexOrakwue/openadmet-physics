@@ -32,8 +32,12 @@ duplicate, type-coerced, unbound, or tampered asset; zero AST `assert` statement
          `fitted_valid_sha256`, `manifest_sha256`, `overlap_count == 0`, row counts) INSIDE
          `herg_clean_trva_5seed_preds.npz` AND per-seed prediction-array SHA-256 digests
          INSIDE `herg_clean_trva_fitted_row_ids.json`.
-  4. Replays all 20 fold-local Hill fits + 4/4 fold-local CYP `.npz` archives (`0.6655`)
-     and all 29/29 strictly fold-local tabular sensitivity `.npz` archives (`max|Delta|=0.0`).
+  4. Validates schema, physical bounds, and exact cross-archive agreement of all 20
+     archived fold-local Hill fits (4 canonical CYP enzymes x 5 distinct strict-int
+     folds 0-4; raw-data refitting is performed by
+     `run_fold_local_inductive_sensitivity.py --part hill_gpu` / `--part hill_local_stack`),
+     replays all 4/4 fold-local CYP `.npz` archives (`0.6655`), and replays all 29/29
+     strictly fold-local tabular sensitivity `.npz` archives (`max|Delta|=0.0`).
 
 Usage:
   python -OB replay_tdc_5seed.py --dir /path/to/downloaded_release_assets --tdc-data /path/to/tdc_cache
@@ -940,35 +944,211 @@ def verify_herg_trva_provenance(asset_dir: Path, group) -> None:
     )
 
 
+EXPECTED_CYP_ISOFORMS: tuple[str, ...] = ("CYP1A2", "CYP2C9", "CYP2D6", "CYP3A4")
+EXPECTED_CYP_TARGETS: frozenset[str] = frozenset(f"{iso}_pIC50_direct_inhibition" for iso in EXPECTED_CYP_ISOFORMS)
+EXPECTED_HILL_RECORD_KEYS: frozenset[str] = frozenset({"fold", "n_fit_drc", "params_b_delta_slope", "train_fold_fit_mae"})
+EXPECTED_HILL_MACRO_KEYS: frozenset[str] = frozenset({"macro_primary", "macro_mae", "macro_st_rae", "macro_spearman", "macro_r2"})
+HILL_CONC_UM: float = 49.5049505
+HILL_ASSAY_FLOOR_PIC50: float = 2.15
+HILL_ASSAY_CEIL_PIC50: float = 7.0
+HILL_BOUNDS_B: tuple[float, float] = (-0.5, 0.8)
+HILL_BOUNDS_DELTA: tuple[float, float] = (-1.5, 1.5)
+HILL_BOUNDS_SLOPE: tuple[float, float] = (0.4, 2.0)
+HILL_MIN_TRAIN_DRC: int = 100
+
+
+def _validate_hill_param_map(
+    param_map: Any,
+    source_name: str,
+) -> dict[str, dict[int, tuple[int, tuple[float, float, float], float]]]:
+    """Strictly validate structure, types, 5-fold completeness, and physical bounds for all 20 Hill records."""
+    _require(isinstance(param_map, dict), f"{source_name}.fold_local_hill_parameters must be dict, got {type(param_map).__name__}")
+    _require(
+        set(param_map.keys()) == set(EXPECTED_CYP_ISOFORMS),
+        f"{source_name}.fold_local_hill_parameters keys mismatch: got {sorted(param_map.keys())} != expected {list(EXPECTED_CYP_ISOFORMS)}",
+    )
+    parsed: dict[str, dict[int, tuple[int, tuple[float, float, float], float]]] = {}
+    max_mae_span = HILL_ASSAY_CEIL_PIC50 - HILL_ASSAY_FLOOR_PIC50
+    for iso in EXPECTED_CYP_ISOFORMS:
+        recs = param_map[iso]
+        _require(
+            isinstance(recs, list) and len(recs) == 5,
+            f"{source_name}.fold_local_hill_parameters.{iso} must be a 5-element list, got {type(recs).__name__} len={len(recs) if isinstance(recs, list) else 'N/A'}",
+        )
+        seen_folds: dict[int, tuple[int, tuple[float, float, float], float]] = {}
+        n_fit_values: list[int] = []
+        for idx, rec in enumerate(recs):
+            rec_name = f"{source_name}.fold_local_hill_parameters.{iso}[{idx}]"
+            _require(isinstance(rec, dict), f"{rec_name} must be dict, got {type(rec).__name__}")
+            _require(
+                set(rec.keys()) == EXPECTED_HILL_RECORD_KEYS,
+                f"{rec_name} keys mismatch: got {sorted(rec.keys())} != expected {sorted(EXPECTED_HILL_RECORD_KEYS)}",
+            )
+            fold = _require_strict_int(rec["fold"], f"{rec_name}.fold")
+            _require(0 <= fold <= 4, f"{rec_name}.fold={fold} outside valid fold set {{0, 1, 2, 3, 4}}")
+            _require(fold not in seen_folds, f"Duplicate fold {fold} in {source_name}.fold_local_hill_parameters.{iso}")
+
+            n_fit = _require_strict_int(rec["n_fit_drc"], f"{rec_name}.n_fit_drc")
+            _require(
+                n_fit >= HILL_MIN_TRAIN_DRC,
+                f"{rec_name}.n_fit_drc={n_fit} invalid (must be strict int >= {HILL_MIN_TRAIN_DRC})",
+            )
+
+            params = rec["params_b_delta_slope"]
+            _require(
+                isinstance(params, list) and len(params) == 3,
+                f"{rec_name}.params_b_delta_slope must be a 3-element list [b, delta, slope], got {params!r}",
+            )
+            b = _require_strict_num(params[0], f"{rec_name}.params_b_delta_slope[0](b)")
+            delta = _require_strict_num(params[1], f"{rec_name}.params_b_delta_slope[1](delta)")
+            slope = _require_strict_num(params[2], f"{rec_name}.params_b_delta_slope[2](slope)")
+            _require(
+                HILL_BOUNDS_B[0] <= b <= HILL_BOUNDS_B[1],
+                f"{rec_name}.b={b} outside valid Hill bound {HILL_BOUNDS_B}",
+            )
+            _require(
+                HILL_BOUNDS_DELTA[0] <= delta <= HILL_BOUNDS_DELTA[1],
+                f"{rec_name}.delta={delta} outside valid Hill bound {HILL_BOUNDS_DELTA}",
+            )
+            _require(
+                HILL_BOUNDS_SLOPE[0] <= slope <= HILL_BOUNDS_SLOPE[1],
+                f"{rec_name}.slope={slope} outside physically valid positive Hill slope bound {HILL_BOUNDS_SLOPE}",
+            )
+
+            fit_mae = _require_strict_num(rec["train_fold_fit_mae"], f"{rec_name}.train_fold_fit_mae")
+            _require(
+                0.0 < fit_mae < max_mae_span,
+                f"{rec_name}.train_fold_fit_mae={fit_mae} outside physically valid domain (0.0, {max_mae_span:.2f})",
+            )
+
+            seen_folds[fold] = (n_fit, (b, delta, slope), fit_mae)
+            n_fit_values.append(n_fit)
+
+        _require(
+            set(seen_folds.keys()) == {0, 1, 2, 3, 4},
+            f"{source_name}.fold_local_hill_parameters.{iso} missing folds: got {sorted(seen_folds.keys())}",
+        )
+        # In 5-fold CV, each overlapping DRC molecule belongs to folds != k in exactly 4 of 5 folds.
+        total_train_sum = sum(n_fit_values)
+        _require(
+            total_train_sum % 4 == 0,
+            f"{source_name}.fold_local_hill_parameters.{iso} n_fit_drc={n_fit_values} violates 5-fold partition invariant sum % 4 == 0 (sum={total_train_sum})",
+        )
+        n_total = total_train_sum // 4
+        for f_id, (nf, _, _) in seen_folds.items():
+            _require(
+                0 < nf < n_total,
+                f"{source_name}.fold_local_hill_parameters.{iso} fold {f_id} n_fit_drc={nf} violates 0 < n_fit_drc < n_total={n_total}",
+            )
+        parsed[iso] = seen_folds
+
+    n_pairs = sum(len(v) for v in parsed.values())
+    _require(n_pairs == 20, f"{source_name} expected 20 unique (isoform, fold) Hill records, got {n_pairs}")
+    return parsed
+
+
+def _validate_archived_hill_fits(hill: Any, fl_cyp: Any) -> float:
+    """Validate schema, physical bounds, and exact cross-archive agreement of all 20 archived Hill fits."""
+    _require(isinstance(hill, dict), f"fold_local_hill_params.json root must be dict, got {type(hill).__name__}")
+    _require(isinstance(fl_cyp, dict), f"openadmet__cyp_inhibition_fold_local_inductive.json root must be dict, got {type(fl_cyp).__name__}")
+
+    _require(isinstance(hill.get("protocol_note"), str) and len(hill["protocol_note"].strip()) > 0, "fold_local_hill_params.json missing protocol_note")
+    conc_uM = _require_strict_num(hill.get("screening_conc_uM"), "hill.screening_conc_uM")
+    _require(conc_uM > 0.0 and abs(conc_uM - HILL_CONC_UM) <= 1e-6, f"hill.screening_conc_uM={conc_uM} mismatch vs {HILL_CONC_UM}")
+    pC = _require_strict_num(hill.get("pC"), "hill.pC")
+    expected_pC = -math.log10(conc_uM * 1e-6)
+    _require(abs(pC - expected_pC) <= 1e-6, f"hill.pC={pC} inconsistent with -log10(screening_conc_uM*1e-6)={expected_pC}")
+    floor_val = _require_strict_num(hill.get("assay_floor_pIC50"), "hill.assay_floor_pIC50")
+    _require(abs(floor_val - HILL_ASSAY_FLOOR_PIC50) <= 1e-6, f"hill.assay_floor_pIC50={floor_val} mismatch vs {HILL_ASSAY_FLOOR_PIC50}")
+    _require(_require_strict_int(hill.get("n_isoforms"), "hill.n_isoforms") == 4, "hill.n_isoforms != 4")
+    _require(_require_strict_int(hill.get("n_folds"), "hill.n_folds") == 5, "hill.n_folds != 5")
+    _require(_require_strict_int(hill.get("total_fold_fits"), "hill.total_fold_fits") == 20, "hill.total_fold_fits != 20")
+
+    _require(
+        fl_cyp.get("tag") == "openadmet__cyp_inhibition_fold_local_inductive",
+        f"Unexpected fl_cyp.tag={fl_cyp.get('tag')!r}",
+    )
+    _require(
+        isinstance(fl_cyp.get("targets"), dict) and set(fl_cyp["targets"].keys()) == EXPECTED_CYP_TARGETS,
+        f"fl_cyp.targets keys mismatch: expected {sorted(EXPECTED_CYP_TARGETS)}",
+    )
+
+    hill_macro = hill.get("macro_summary_physnet_full")
+    fl_macro_all = fl_cyp.get("macro_summary")
+    _require(isinstance(hill_macro, dict) and set(hill_macro.keys()) == EXPECTED_HILL_MACRO_KEYS, "Invalid hill.macro_summary_physnet_full keys")
+    _require(
+        isinstance(fl_macro_all, dict)
+        and isinstance(fl_macro_all.get("OpenADMET_PhysNet_Full"), dict)
+        and set(fl_macro_all["OpenADMET_PhysNet_Full"].keys()) == EXPECTED_HILL_MACRO_KEYS,
+        "Invalid fl_cyp.macro_summary.OpenADMET_PhysNet_Full keys",
+    )
+    fl_macro = fl_macro_all["OpenADMET_PhysNet_Full"]
+    for mk in EXPECTED_HILL_MACRO_KEYS:
+        hv = _require_strict_num(hill_macro[mk], f"hill.macro_summary_physnet_full.{mk}")
+        fv = _require_strict_num(fl_macro[mk], f"fl_cyp.macro_summary.OpenADMET_PhysNet_Full.{mk}")
+        _require(abs(hv - fv) == 0.0, f"Cross-archive macro_summary mismatch on {mk}: hill={hv} vs fl_cyp={fv}")
+
+    # Independently validate BOTH JSON copies so Python equality (0 == 0.0 == False) cannot hide type tampering
+    parsed_hill = _validate_hill_param_map(hill.get("fold_local_hill_parameters"), "fold_local_hill_params.json")
+    parsed_fl = _validate_hill_param_map(fl_cyp.get("fold_local_hill_parameters"), "openadmet__cyp_inhibition_fold_local_inductive.json")
+
+    _require(
+        hill["fold_local_hill_parameters"] == fl_cyp["fold_local_hill_parameters"],
+        "Cross-archive mismatch: fold_local_hill_params.json != openadmet__cyp_inhibition_fold_local_inductive.json",
+    )
+    max_hill_diff = 0.0
+    for iso in EXPECTED_CYP_ISOFORMS:
+        for fold in range(5):
+            nf_h, (b_h, d_h, s_h), mae_h = parsed_hill[iso][fold]
+            nf_f, (b_f, d_f, s_f), mae_f = parsed_fl[iso][fold]
+            _require(nf_h == nf_f, f"Cross-archive n_fit_drc mismatch on {iso} fold {fold}: {nf_h} != {nf_f}")
+            max_hill_diff = max(max_hill_diff, abs(b_h - b_f), abs(d_h - d_f), abs(s_h - s_f), abs(mae_h - mae_f))
+    _require(max_hill_diff == 0.0, f"Cross-archive Hill parameter numerical mismatch: max|Delta|={max_hill_diff}")
+    return max_hill_diff
+
+
 def verify_fold_inductive_assets(asset_dir: Path) -> None:
-    # 1. Verify fold-local Hill params + 4/4 fold-local CYP NPZs
+    # 1. Strictly validate all 20 archived fold-local Hill fits + replay 4/4 fold-local CYP NPZs
     hill_p = asset_dir / "fold_local_hill_params.json"
     fl_cyp_p = asset_dir / "openadmet__cyp_inhibition_fold_local_inductive.json"
     _require(hill_p.exists(), f"Missing mandatory {hill_p}")
     _require(fl_cyp_p.exists(), f"Missing mandatory {fl_cyp_p}")
     hill = json.loads(hill_p.read_text())
     fl_cyp = json.loads(fl_cyp_p.read_text())
-    _require(hill["fold_local_hill_parameters"] == fl_cyp["fold_local_hill_parameters"], 'Check failed: hill["fold_local_hill_parameters"] == fl_cyp["fold_local_hill_parameters"]')
-    _require(sum(len(v) for v in hill["fold_local_hill_parameters"].values()) == 20, 'Check failed: sum(len(v) for v in hill["fold_local_hill_parameters"].values()) == 20')
-    cyp_maes, cyp_raes = [], []
-    for tcol, td in fl_cyp["targets"].items():
+    max_hill_diff = _validate_archived_hill_fits(hill, fl_cyp)
+    cyp_maes, cyp_raes, cyp_sps, cyp_r2s = [], [], [], []
+    for tcol in sorted(EXPECTED_CYP_TARGETS):
+        td = fl_cyp["targets"][tcol]
         safe = tcol.replace(" ", "_").replace(">", "to").replace("/", "_")
         npz_p = asset_dir / f"openadmet__cyp_inhibition_fold_local_inductive__{safe}.npz"
         _require(npz_p.exists(), f"Missing fold-local CYP archive: {npz_p}")
         z = np.load(npz_p, allow_pickle=False)
         mae = float(_compute_metric(z["y_te"], z["te_full"], "MAE"))
         rae = float(_st_rae(z["y_te"], z["te_full"], z["conf_low"], z["conf_high"]))
+        sp = float(_compute_metric(z["y_te"], z["te_full"], "Spearman"))
+        r2 = float(_compute_metric(z["y_te"], z["te_full"], "R2"))
         rec = td["models"]["OpenADMET_PhysNet_Full"]
         got_mae = _require_strict_num(rec.get("test_mae"), f"fl_cyp.{tcol}.test_mae")
         got_rae = _require_strict_num(rec.get("test_st_rae"), f"fl_cyp.{tcol}.test_st_rae")
+        got_sp = _require_strict_num(rec.get("test_spearman"), f"fl_cyp.{tcol}.test_spearman")
+        got_r2 = _require_strict_num(rec.get("test_r2"), f"fl_cyp.{tcol}.test_r2")
         _require(abs(round(mae, 4) - got_mae) == 0.0, f"CYP MAE mismatch on {tcol}: {round(mae, 4)} != {got_mae}")
         _require(abs(round(rae, 4) - got_rae) == 0.0, f"CYP ST-RAE mismatch on {tcol}: {round(rae, 4)} != {got_rae}")
+        _require(abs(round(sp, 4) - got_sp) == 0.0, f"CYP Spearman mismatch on {tcol}: {round(sp, 4)} != {got_sp}")
+        _require(abs(round(r2, 4) - got_r2) == 0.0, f"CYP R2 mismatch on {tcol}: {round(r2, 4)} != {got_r2}")
         cyp_maes.append(mae)
         cyp_raes.append(rae)
+        cyp_sps.append(sp)
+        cyp_r2s.append(r2)
+    got_macro_pri = _require_strict_num(hill["macro_summary_physnet_full"].get("macro_primary"), "hill.macro_primary")
     got_macro_mae = _require_strict_num(hill["macro_summary_physnet_full"].get("macro_mae"), "hill.macro_mae")
     got_macro_rae = _require_strict_num(hill["macro_summary_physnet_full"].get("macro_st_rae"), "hill.macro_st_rae")
-    _require(round(float(np.mean(cyp_maes)), 4) == got_macro_mae == 0.6655, f"CYP macro_mae mismatch: {round(float(np.mean(cyp_maes)), 4)} vs {got_macro_mae}")
+    got_macro_sp = _require_strict_num(hill["macro_summary_physnet_full"].get("macro_spearman"), "hill.macro_spearman")
+    got_macro_r2 = _require_strict_num(hill["macro_summary_physnet_full"].get("macro_r2"), "hill.macro_r2")
+    _require(round(float(np.mean(cyp_maes)), 4) == got_macro_mae == got_macro_pri == 0.6655, f"CYP macro_mae mismatch: {round(float(np.mean(cyp_maes)), 4)} vs {got_macro_mae}")
     _require(round(float(np.mean(cyp_raes)), 4) == got_macro_rae == 0.5666, f"CYP macro_st_rae mismatch: {round(float(np.mean(cyp_raes)), 4)} vs {got_macro_rae}")
+    _require(round(float(np.mean(cyp_sps)), 4) == got_macro_sp == 0.7419, f"CYP macro_spearman mismatch: {round(float(np.mean(cyp_sps)), 4)} vs {got_macro_sp}")
+    _require(round(float(np.mean(cyp_r2s)), 4) == got_macro_r2 == 0.5647, f"CYP macro_r2 mismatch: {round(float(np.mean(cyp_r2s)), 4)} vs {got_macro_r2}")
 
     # 2. Verify all 29/29 strictly fold-local tabular sensitivity NPZs
     fi_p = asset_dir / "fold_inductive_svd_sensitivity.json"
@@ -1020,8 +1200,11 @@ def verify_fold_inductive_assets(asset_dir: Path) -> None:
     _require(n_ge == rep_n_ge, f"n_inductive_ge_transductive mismatch: {n_ge} != {rep_n_ge}")
     print(
         f"[4/4] PASS: Replayed all {n_eps}/29 strictly fold-local tabular sensitivity NPZ archives (max|Delta|={max_diff:.6f}; "
-        f"dir-norm median={med_dir:+.4f}, inductive>=transductive {n_ge}/29, raw signed median={med_raw:+.4f}) "
-        f"& verified 20 fold-local Hill fits + 4/4 CYP NPZs (0.6655)."
+        f"dir-norm median={med_dir:+.4f}, inductive>=transductive {n_ge}/29, raw signed median={med_raw:+.4f}); "
+        f"validated schema, physical bounds, and exact cross-archive agreement of 20 archived fold-local Hill fits "
+        f"(4 enzymes x folds 0-4; max|Delta|={max_hill_diff:.1f}; raw-data refitting is performed by "
+        f"run_fold_local_inductive_sensitivity.py --part hill_gpu / --part hill_local_stack) "
+        f"& replayed 4/4 CYP NPZs (0.6655)."
     )
 
 
