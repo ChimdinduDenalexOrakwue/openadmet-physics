@@ -1,6 +1,6 @@
 {
   "tag": "openadmet__cyp_inhibition_fold_local_inductive",
-  "protocol_note": "Strictly fold-local 3-parameter Hill fitting (folds != k) AND strictly fold-inductive 288-d TruncatedSVD + keep_fp (folds != k) across all 5 pillars; zero validation or test peeking.",
+  "protocol_note": "Strictly fold-local 3-parameter Hill fitting (folds != k) AND strictly fold-inductive preprocessing (288-d TruncatedSVD + keep_fp on folds != k; zero validation or test feature peeking) across all 5 pillars, with standard validation-fold early stopping (eval_set / validation checkpointing) for tree-count and epoch model selection.",
   "fold_local_hill_parameters": {
     "CYP1A2": [
       {

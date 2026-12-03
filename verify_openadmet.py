@@ -343,7 +343,10 @@ def check_live_benchmark_recomputation(ci_mode: bool = False):
         tdc5 = json.loads(tdc5_p.read_text())
         assert tdc5["official_unmodified"]["hERG"]["exact_std_4dec"] == 0.0113
         assert tdc5["official_unmodified"]["CYP2D6_Substrate_CarbonMangels"]["exact_std_4dec"] == 0.013
-        extra_verified.append("TDC 5-seed SDs")
+        assert tdc5["zero_leakage_trva_ablation"]["hERG"]["evaluate_many_full"] == [0.871, 0.007]
+        assert tdc5["protocol_summary"]["herg_clean_trva_vs_official"]["mean_delta_unrounded"] == 0.008513
+        assert tdc5["protocol_summary"]["herg_clean_trva_vs_official"]["wilcoxon_two_sided_p"] == 0.1875
+        extra_verified.append("TDC 5-seed SDs & hERG delta")
 
     prov_p = RES / "herg_clean_trva_fitted_row_ids.json"
     if prov_p.exists():

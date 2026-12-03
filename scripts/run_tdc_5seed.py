@@ -583,6 +583,7 @@ def run_gpu(
     cache_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"[TDC 5-SEED GPU | mode={mode}] device={gfd.DEVICE}", flush=True)
+    tdc_data.mkdir(parents=True, exist_ok=True)
     group = admet_group(path=str(tdc_data))
     suites = _select_suites(mode, suite_filter)
 
@@ -892,6 +893,7 @@ def run_local(
     tdc_only_cache = out_dir / "tdc_only_cache"
     cache_dir = out_dir / ("cache_herg_trva" if mode == "clean_trva" else "cache")
     cache_dir.mkdir(parents=True, exist_ok=True)
+    tdc_data.mkdir(parents=True, exist_ok=True)
     group = admet_group(path=str(tdc_data))
     suites = _select_suites(mode, suite_filter)
 
@@ -1096,7 +1098,7 @@ def run_local(
             po_tr, po_va, po_te = [], [], []
             ex_tr, ex_va, ex_te = [], [], []
             dn_tr, dn_va, dn_te = [rdk_all[tr_u]], [rdk_all[va_u]], [rdk_all[te_u]]
-            # Admit optional xTB/docking blocks strictly by TRAINING split coverage (c1 >= 0.85; zero val/test peeking!)
+            # Admit optional xTB/docking blocks strictly by TRAINING split coverage (c1 >= 0.85; zero val/test feature peeking!)
             for blk_name in ["physics", "xtb"] + [f"dock_{d}" for d in cfg.get("dock", [])]:
                 if blk_name not in tables:
                     continue
@@ -1176,6 +1178,7 @@ def run_stack(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter
 
     out_dir.mkdir(parents=True, exist_ok=True)
     cache_dir = out_dir / ("cache_herg_trva" if mode == "clean_trva" else "cache")
+    tdc_data.mkdir(parents=True, exist_ok=True)
     group = admet_group(path=str(tdc_data))
 
     res_p = out_dir / "tdc_5seed_results.json"
@@ -1395,6 +1398,40 @@ def run_stack(root: Path, tdc_data: Path, out_dir: Path, mode: str, suite_filter
             }
             prov_out.write_text(json.dumps(prov_obj, indent=2) + "\n")
             print(f"Saved fit-time-bound hERG clean_trva provenance -> {prov_out}", flush=True)
+
+    # Dynamically recompute protocol_summary.herg_clean_trva_vs_official whenever both hERG runs exist
+    off_herg = results.get("official_unmodified", {}).get("hERG")
+    cln_herg = results.get("zero_leakage_trva_ablation", {}).get("hERG")
+    if isinstance(off_herg, dict) and isinstance(cln_herg, dict):
+        from scipy.stats import wilcoxon
+
+        off_npz_p = out_dir / "herg_official_5seed_preds.npz"
+        cln_npz_p = out_dir / "herg_clean_trva_5seed_preds.npz"
+        if off_npz_p.exists() and cln_npz_p.exists():
+            z_off = np.load(off_npz_p, allow_pickle=False)
+            z_cln = np.load(cln_npz_p, allow_pickle=False)
+            s_off = np.array([float(compute_metric(z_off["y_test"], z_off[f"seed_{s}_full"], "AUROC")) for s in range(1, 6)], dtype=np.float64)
+            s_cln = np.array([float(compute_metric(z_cln["y_test"], z_cln[f"seed_{s}_full"], "AUROC")) for s in range(1, 6)], dtype=np.float64)
+        else:
+            s_off = np.array([float(r["test_score_unrounded"]) for r in sorted(off_herg["per_seed"], key=lambda x: x["seed"])], dtype=np.float64)
+            s_cln = np.array([float(r["test_score_unrounded"]) for r in sorted(cln_herg["per_seed"], key=lambda x: x["seed"])], dtype=np.float64)
+        deltas = s_cln - s_off
+        mean_delta = round(float(np.mean(deltas)), 6)
+        per_seed_deltas = [round(float(d), 6) for d in deltas]
+        n_imp = int(np.sum(deltas > 0.0))
+        w_stat, w_p = wilcoxon(deltas, alternative="two-sided")
+        ps = results.setdefault("protocol_summary", {})
+        ps["herg_clean_trva_vs_official"] = {
+            "mean_delta_unrounded": mean_delta,
+            "per_seed_deltas_unrounded": per_seed_deltas,
+            "n_seeds_improved": n_imp,
+            "wilcoxon_signed_rank_stat": float(w_stat),
+            "wilcoxon_two_sided_p": float(w_p),
+            "interpretation_note": (
+                f"Observed positive shift ({mean_delta:+.6f} across 5 seeds, {n_imp}/5 seeds higher, "
+                f"two-sided Wilcoxon signed-rank p = {float(w_p):.4f}; not statistically significant at n = 5)."
+            ),
+        }
 
     res_p.write_text(json.dumps(results, indent=2) + "\n")
     print(f"Saved 5-seed TDC results -> {res_p}", flush=True)

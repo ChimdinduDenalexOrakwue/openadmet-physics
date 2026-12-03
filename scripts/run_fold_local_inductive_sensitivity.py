@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Strictly Fold-Local Hill & Fold-Inductive SVD Sensitivity Training & Replay Driver.
 
-Refits all potentially transductive components strictly inside each Bemis-Murcko
-scaffold training fold (`folds != k`; zero validation or test structure/label peeking):
+Refits all potentially transductive preprocessing strictly inside each Bemis-Murcko
+scaffold training fold (`folds != k`; zero validation or test feature peeking), while using
+standard validation-fold early stopping (`eval_set`) for LightGBM/CatBoost/XGBoost tree-count
+model selection (and validation checkpointing for neural pillars):
 
   Part A (`--part hill_gpu`, `--part hill_local_stack`):
     Full 5-pillar `openadmet__cyp_inhibition` (4 isoforms) where inside EACH fold k in {0..4}:
@@ -12,16 +14,18 @@ scaffold training fold (`folds != k`; zero validation or test structure/label pe
          imputed using fold-k-external parameters (b_k, delta_k, slope_k), recording all
          20 per-fold fits in `results/fold_local_hill_params.json`.
       3. Compact 288-d TruncatedSVD (128+96+64) and fingerprint frequency mask `keep_fp`
-         are fitted STRICTLY on `folds != k` molecular structures (zero valid/test peeking).
-      4. All 5 pillars (GPU FM ResMLP, GPU CheMeleon D-MPNN, local GBDTs & dense learners)
+         are fitted STRICTLY on `folds != k` molecular structures (zero valid/test feature peeking).
+      4. All 5 pillars (GPU FM ResMLP, GPU CheMeleon D-MPNN, local GBDTs & dense learners,
+         using standard validation-fold early stopping for tree-count/epoch selection)
          are re-trained end-to-end and stacked via OOF simplex on the untouched 750-mol test set.
 
   Part B (`--part svd_all`):
     Strictly fold-inductive TruncatedSVD (128+96+64) + fold-local `keep_fp` + training-fold-only
     optional feature-block (`xtb`, `dock_*`) admission (`cov_tr_fold >= 0.85`; zero validation or
-    test peeking) across ALL 17 benchmark suites (29 endpoints). Re-trains EVERY tabular learner
+    test feature peeking) across ALL 17 benchmark suites (29 endpoints). Re-trains EVERY tabular learner
     across Pillars 1-3 (`ponly`, `ml_cb`, `ml_lgb`, `p_cb`, `p_lgb`, `p_xgb`, `p_lin`, `p_et`,
-    and `rbf` when `n_eff <= 2500`) strictly inside each fold k on `folds != k` without reusing
+    and `rbf` when `n_eff <= 2500`) inside each fold k on `folds != k` (using standard validation-fold
+    `eval_set` early stopping for LightGBM/CatBoost/XGBoost tree-count model selection) without reusing
     any cached tabular OOF/test predictions. Pillars 4-5 (`fm_pure_mlp`, `fm_phys_mlp`,
     `dmpnn_pure`, `dmpnn_phys`) are held fixed from `data/gpu_out/preds/` because
     `gpu_foundation_dmpnn.py` never uses TruncatedSVD, `keep_fp`, or optional xTB/docking gating
@@ -901,7 +905,7 @@ def run_hill_local_and_stack(root: Path, cache_hill: Path):
         }
     out = {
         "tag": "openadmet__cyp_inhibition_fold_local_inductive",
-        "protocol_note": "Strictly fold-local 3-parameter Hill fitting (folds != k) AND strictly fold-inductive 288-d TruncatedSVD + keep_fp (folds != k) across all 5 pillars; zero validation or test peeking.",
+        "protocol_note": "Strictly fold-local 3-parameter Hill fitting (folds != k) AND strictly fold-inductive preprocessing (288-d TruncatedSVD + keep_fp on folds != k; zero validation or test feature peeking) across all 5 pillars, with standard validation-fold early stopping (eval_set / validation checkpointing) for tree-count and epoch model selection.",
         "fold_local_hill_parameters": hill_audit,
         "targets": per_target,
         "macro_summary": macro_summary,
@@ -1031,14 +1035,16 @@ def _precompute_suite_deterministic_fps(args_tuple):
 def _run_one_svd_target(args_tuple):
     """Run 100% strictly fold-local tabular sensitivity for one (suite, target) endpoint.
 
-    Strictly inside each training fold k (`folds != k`; ZERO validation or test peeking):
+    Strictly inside each training fold k (`folds != k`; ZERO validation or test feature peeking):
       - Optional feature blocks (`xtb`, `dock_*`) are admitted strictly from training-fold
         coverage (`cov_tr_k >= 0.85`), NEVER inspecting validation or test coverage.
       - 288-d TruncatedSVD (128+96+64) is fit strictly on training-fold structures.
       - Fingerprint frequency filter `keep_fp` is fit strictly on training-fold rows.
       - ALL tabular base learners across Pillars 1-3 (`ponly`, `ml_cb`, `ml_lgb`, `p_cb`,
         `p_lgb`, `p_xgb`, `p_lin`, `p_et`, and `rbf` when `n_eff <= 2500`) are trained fresh
-        inside each fold k; ZERO cached tabular predictions from `results/local_cache` are used.
+        inside each fold k (using standard validation-fold `eval_set` early stopping for
+        LightGBM/CatBoost/XGBoost tree-count model selection); ZERO cached tabular predictions
+        from `results/local_cache` are used.
     Pillars 4-5 (`fm_pure_mlp`, `fm_phys_mlp`, `dmpnn_pure`, `dmpnn_phys`) are held fixed from
     `data/gpu_out/preds/` because `gpu_foundation_dmpnn.py` never uses TruncatedSVD, `keep_fp`,
     or optional xTB/docking gating and already fits all scalers strictly per training fold.
@@ -1125,7 +1131,7 @@ def _run_one_svd_target(args_tuple):
     n_tr, n_te = len(y_tr), len(y_te)
     task, metric, higher = cfg["task"], cfg["metric"], cfg["higher"]
 
-    # Refit ALL tabular base learners across Pillars 1-3 strictly one fold at a time (low peak RAM, zero val/test peeking!)
+    # Refit ALL tabular base learners across Pillars 1-3 strictly one fold at a time (low peak RAM; training-fold-only preprocessing + standard val-fold eval_set early stopping)
     tab_models = [
         ("ponly", "catboost", "po"),
         ("ml_cb", "catboost", "ml"),
@@ -1463,11 +1469,12 @@ def run_svd_all(root: Path, cache_svd: Path, workers: int = 0, threads: int = 2,
     summary = {
         "protocol_note": (
             "Strictly fold-local tabular sensitivity across all 17 suites (29 endpoints): inside each training "
-            "fold k (folds != k; zero validation or test peeking), fits 288-d TruncatedSVD (128+96+64), "
+            "fold k (folds != k; zero validation or test feature peeking), fits 288-d TruncatedSVD (128+96+64), "
             "fingerprint frequency filter keep_fp, optional xTB/Vina block admission gated strictly by "
             "training-fold coverage >= 0.85 (never reading validation or test coverage), and retrains EVERY "
             "tabular base learner across Pillars 1-3 (ponly, ml_cb, ml_lgb, p_cb, p_lgb, p_xgb, p_lin, p_et, "
-            "and rbf when n_eff <= 2500) with ZERO reuse of cached tabular predictions. Pillars 4-5 "
+            "and rbf when n_eff <= 2500; using standard validation-fold eval_set early stopping for "
+            "LightGBM/CatBoost/XGBoost tree-count model selection) with ZERO reuse of cached tabular predictions. Pillars 4-5 "
             "(fm_pure_mlp, fm_phys_mlp, dmpnn_pure, dmpnn_phys) are held fixed from data/gpu_out/preds/ "
             "because gpu_foundation_dmpnn.py never uses TruncatedSVD, keep_fp, or optional xTB/Vina gating "
             "and already fits all input/target scalers strictly inside each training fold (folds != k)."

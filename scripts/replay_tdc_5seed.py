@@ -41,11 +41,74 @@ import numpy as np
 from rdkit import Chem
 from rdkit.Chem.inchi import MolToInchiKey
 from rdkit.Chem.MolStandardize import rdMolStandardize
-from scipy.stats import spearmanr
+from scipy.stats import spearmanr, wilcoxon
 from sklearn.metrics import average_precision_score, matthews_corrcoef, mean_absolute_error, r2_score, roc_auc_score
 from tdc.benchmark_group import admet_group
 
 PROVENANCE_SCHEMA = "fit_time_bound_v2"
+
+EXPECTED_RELEASE_FILES: frozenset[str] = frozenset(
+    {
+        # 10 official unmodified TDC admet_group 5-seed prediction archives
+        "clearance_hepatocyte_az_official_5seed_preds.npz",
+        "clearance_microsome_az_official_5seed_preds.npz",
+        "cyp2c9_substrate_carbonmangels_official_5seed_preds.npz",
+        "cyp2c9_veith_official_5seed_preds.npz",
+        "cyp2d6_substrate_carbonmangels_official_5seed_preds.npz",
+        "cyp2d6_veith_official_5seed_preds.npz",
+        "cyp3a4_substrate_carbonmangels_official_5seed_preds.npz",
+        "cyp3a4_veith_official_5seed_preds.npz",
+        "dili_official_5seed_preds.npz",
+        "herg_official_5seed_preds.npz",
+        # 1 strictly separated hERG train+valid zero-overlap 5-seed prediction archive
+        "herg_clean_trva_5seed_preds.npz",
+        # 29 strictly fold-local tabular sensitivity prediction archives
+        "fold_inductive__openadmet__cyp_inhibition__CYP1A2_pIC50_direct_inhibition.npz",
+        "fold_inductive__openadmet__cyp_inhibition__CYP2C9_pIC50_direct_inhibition.npz",
+        "fold_inductive__openadmet__cyp_inhibition__CYP2D6_pIC50_direct_inhibition.npz",
+        "fold_inductive__openadmet__cyp_inhibition__CYP3A4_pIC50_direct_inhibition.npz",
+        "fold_inductive__openadmet__cyp_tdi__CYP2D6_is_TDI.npz",
+        "fold_inductive__openadmet__cyp_tdi__CYP3A4_is_TDI.npz",
+        "fold_inductive__openadmet__expansionrx__Caco-2_Permeability_Efflux.npz",
+        "fold_inductive__openadmet__expansionrx__Caco-2_Permeability_Papp_AtoB.npz",
+        "fold_inductive__openadmet__expansionrx__HLM_CLint.npz",
+        "fold_inductive__openadmet__expansionrx__KSOL.npz",
+        "fold_inductive__openadmet__expansionrx__LogD.npz",
+        "fold_inductive__openadmet__expansionrx__MBPB.npz",
+        "fold_inductive__openadmet__expansionrx__MGMB.npz",
+        "fold_inductive__openadmet__expansionrx__MLM_CLint.npz",
+        "fold_inductive__openadmet__expansionrx__MPPB.npz",
+        "fold_inductive__openadmet__pxr_induction__pEC50.npz",
+        "fold_inductive__tdc__CYP1A2_Veith__Y.npz",
+        "fold_inductive__tdc__CYP2C19_Veith__Y.npz",
+        "fold_inductive__tdc__CYP2C9_Substrate_CarbonMangels__Y.npz",
+        "fold_inductive__tdc__CYP2C9_Veith__Y.npz",
+        "fold_inductive__tdc__CYP2D6_Substrate_CarbonMangels__Y.npz",
+        "fold_inductive__tdc__CYP2D6_Veith__Y.npz",
+        "fold_inductive__tdc__CYP3A4_Substrate_CarbonMangels__Y.npz",
+        "fold_inductive__tdc__CYP3A4_Veith__Y.npz",
+        "fold_inductive__tdc__Clearance_Hepatocyte_AZ__Y.npz",
+        "fold_inductive__tdc__Clearance_Microsome_AZ__Y.npz",
+        "fold_inductive__tdc__DILI__Y.npz",
+        "fold_inductive__tdc__hERG_Karim__Y.npz",
+        "fold_inductive__tdc__hERG__Y.npz",
+        # 4 fold-local Hill + fold-inductive SVD CYP inhibition prediction archives
+        "openadmet__cyp_inhibition_fold_local_inductive__CYP1A2_pIC50_direct_inhibition.npz",
+        "openadmet__cyp_inhibition_fold_local_inductive__CYP2C9_pIC50_direct_inhibition.npz",
+        "openadmet__cyp_inhibition_fold_local_inductive__CYP2D6_pIC50_direct_inhibition.npz",
+        "openadmet__cyp_inhibition_fold_local_inductive__CYP3A4_pIC50_direct_inhibition.npz",
+        # 5 JSON result, provenance, Hill-fit, and sensitivity archives
+        "fold_inductive_svd_sensitivity.json",
+        "fold_local_hill_params.json",
+        "herg_clean_trva_fitted_row_ids.json",
+        "openadmet__cyp_inhibition_fold_local_inductive.json",
+        "tdc_5seed_results.json",
+        # 3 standalone runnable scripts
+        "replay_tdc_5seed.py",
+        "run_fold_local_inductive_sensitivity.py",
+        "run_tdc_5seed.py",
+    }
+)
 
 def _require(cond: bool, msg: str = "Verification check failed") -> None:
     if not cond:
@@ -119,27 +182,39 @@ def _compute_metric(y_true: np.ndarray, y_pred: np.ndarray, metric: str, thresho
 
 
 def verify_sha256(asset_dir: Path) -> int:
+    _require(len(EXPECTED_RELEASE_FILES) == 52, f"Internal error: expected 52 release files, configured {len(EXPECTED_RELEASE_FILES)}")
     sums_p = asset_dir / "SHA256SUMS.txt"
     _require(sums_p.exists(), f"Missing mandatory SHA256SUMS.txt in {asset_dir}")
     checked = 0
     seen_files = set()
+    hex_chars = frozenset("0123456789abcdef")
     for line in sums_p.read_text().splitlines():
         line = line.strip()
         if not line:
             continue
         parts = line.split(None, 1)
         _require(len(parts) == 2, f"Malformed SHA256SUMS.txt line: {line!r}")
-        expected, fname = parts[0], parts[1].strip()
-        _require(len(expected) == 64, f"Invalid SHA-256 digest length for {fname}: {expected!r}")
+        expected, fname = parts[0].lower(), parts[1].strip()
+        _require(
+            len(expected) == 64 and all(ch in hex_chars for ch in expected),
+            f"Invalid SHA-256 digest format for {fname}: {expected!r}",
+        )
         _require(fname not in seen_files, f"Duplicate entry in SHA256SUMS.txt: {fname}")
+        _require(fname in EXPECTED_RELEASE_FILES, f"Unexpected entry in SHA256SUMS.txt: {fname}")
         seen_files.add(fname)
         fp = asset_dir / fname
         _require(fp.exists(), f"Missing asset listed in SHA256SUMS.txt: {fp}")
         actual = _sha256_file(fp)
         _require(actual == expected, f"SHA-256 mismatch on {fname}: {actual} != {expected}")
         checked += 1
-    _require(checked > 0, "SHA256SUMS.txt contains 0 entries!")
-    print(f"[1/4] PASS: Verified SHA-256 digests for {checked} release files.")
+    missing_entries = sorted(EXPECTED_RELEASE_FILES - seen_files)
+    extra_entries = sorted(seen_files - EXPECTED_RELEASE_FILES)
+    _require(
+        seen_files == EXPECTED_RELEASE_FILES and checked == len(EXPECTED_RELEASE_FILES) == 52,
+        f"Incomplete or mismatched SHA256SUMS.txt manifest: verified {checked}/52 "
+        f"(missing {len(missing_entries)}: {missing_entries[:5]}; extra {len(extra_entries)}: {extra_entries[:5]})",
+    )
+    print(f"[1/4] PASS: Verified complete 52/52 SHA-256 manifest in SHA256SUMS.txt.")
     return checked
 
 
@@ -150,7 +225,9 @@ def replay_tdc_all(asset_dir: Path, group) -> None:
 
     max_diff = 0.0
     max_sd_diff = 0.0
+    max_y_diff = 0.0
     n_suites = 0
+    herg_raw_by_mode: dict[str, np.ndarray] = {}
     sections = [
         ("official_unmodified", "official", 10),
         ("zero_leakage_trva_ablation", "clean_trva", 1),
@@ -163,8 +240,17 @@ def replay_tdc_all(asset_dir: Path, group) -> None:
             npz_p = asset_dir / f"{key}_{mode}_5seed_preds.npz"
             _require(npz_p.exists(), f"Missing prediction archive: {npz_p}")
             z = np.load(npz_p, allow_pickle=False)
-            y_ref = group.get(name)["test"]["Y"].to_numpy()
-            _require(np.allclose(z["y_test"], y_ref, equal_nan=True), f"y_test mismatch on {name}")
+            _require("y_test" in z.files, f"Missing y_test array in {npz_p.name}")
+            y_arch = np.asarray(z["y_test"], dtype=np.float64)
+            y_ref = np.asarray(group.get(name)["test"]["Y"].to_numpy(), dtype=np.float64)
+            _require(y_arch.shape == y_ref.shape, f"y_test shape mismatch on {name} ({mode}): {y_arch.shape} != {y_ref.shape}")
+            _require(np.all(np.isfinite(y_arch)) and np.all(np.isfinite(y_ref)), f"Non-finite y_test values on {name} ({mode})")
+            cur_y_diff = float(np.max(np.abs(y_arch - y_ref)))
+            max_y_diff = max(max_y_diff, cur_y_diff)
+            _require(
+                np.array_equal(y_arch, y_ref) and cur_y_diff == 0.0,
+                f"Exact y_test mismatch on {name} ({mode}): max_abs_diff={cur_y_diff:.3e} (zero tolerance enforced)",
+            )
 
             for tag, field in [
                 ("full", "evaluate_many_full"),
@@ -182,11 +268,13 @@ def replay_tdc_all(asset_dir: Path, group) -> None:
                 max_diff = max(max_diff, abs(got[0] - want[0]), abs(got[1] - want[1]))
                 _require(got == want, f"evaluate_many mismatch on {name} ({mode}/{tag}): got={got} != want={want}")
 
-            # Verify unrounded-before-rounding population SD (ddof=0) & mean
+            # Verify unrounded-before-rounding population SD (ddof=0) & mean across all 5 seeds against exact y_arch == y_ref
             raws = np.array(
                 [_compute_metric(y_ref, z[f"seed_{s}_full"], rec["metric"]) for s in range(1, 6)],
                 dtype=np.float64,
             )
+            if name == "hERG":
+                herg_raw_by_mode[mode] = raws
             m4 = round(float(np.mean(raws)), 4)
             s4 = round(float(np.std(raws, ddof=0)), 4)
             max_sd_diff = max(max_sd_diff, abs(m4 - rec["exact_mean_4dec"]), abs(s4 - rec["exact_std_4dec"]))
@@ -199,10 +287,28 @@ def replay_tdc_all(asset_dir: Path, group) -> None:
             )
 
     _require(n_suites == 11, f"Expected 11 suites (10 official + 1 hERG clean_trva), verified {n_suites}")
-    _require(max_diff == 0.0 and max_sd_diff == 0.0, 'Check failed: max_diff == 0.0 and max_sd_diff == 0.0')
+    _require(max_diff == 0.0 and max_sd_diff == 0.0 and max_y_diff == 0.0, f"Non-zero replay error: max_diff={max_diff}, max_sd_diff={max_sd_diff}, max_y_diff={max_y_diff}")
+
+    # Verify protocol_summary.herg_clean_trva_vs_official matches exact raw-prediction deltas & Wilcoxon p-value
+    _require("official" in herg_raw_by_mode and "clean_trva" in herg_raw_by_mode, "Missing hERG official/clean_trva raw scores")
+    ps_delta = res.get("protocol_summary", {}).get("herg_clean_trva_vs_official")
+    _require(isinstance(ps_delta, dict), "Missing protocol_summary.herg_clean_trva_vs_official in tdc_5seed_results.json")
+    raw_deltas = herg_raw_by_mode["clean_trva"] - herg_raw_by_mode["official"]
+    exp_per_seed = [round(float(d), 6) for d in raw_deltas]
+    exp_mean_delta = round(float(np.mean(raw_deltas)), 6)
+    exp_n_imp = int(np.sum(raw_deltas > 0.0))
+    w_stat, w_p = wilcoxon(raw_deltas, alternative="two-sided")
+    _require(ps_delta.get("mean_delta_unrounded") == exp_mean_delta, f"protocol_summary mean_delta_unrounded mismatch: {ps_delta.get('mean_delta_unrounded')} != {exp_mean_delta}")
+    _require(ps_delta.get("per_seed_deltas_unrounded") == exp_per_seed, f"protocol_summary per_seed_deltas_unrounded mismatch: {ps_delta.get('per_seed_deltas_unrounded')} != {exp_per_seed}")
+    _require(ps_delta.get("n_seeds_improved") == exp_n_imp, f"protocol_summary n_seeds_improved mismatch: {ps_delta.get('n_seeds_improved')} != {exp_n_imp}")
+    _require(abs(float(ps_delta.get("wilcoxon_signed_rank_stat", -1.0)) - float(w_stat)) == 0.0, "protocol_summary wilcoxon_signed_rank_stat mismatch")
+    _require(abs(float(ps_delta.get("wilcoxon_two_sided_p", -1.0)) - float(w_p)) < 1e-12, "protocol_summary wilcoxon_two_sided_p mismatch")
+    _require(f"{exp_mean_delta:+.6f}" in str(ps_delta.get("interpretation_note", "")), f"protocol_summary interpretation_note missing {exp_mean_delta:+.6f}")
+
     print(
         f"[2/4] PASS: Replayed {n_suites}/11 TDC 5-seed suites (55 seeds) via admet_group.evaluate_many() "
-        f"(max|Delta|={max_diff:.10f}) & verified exact unrounded population SDs (hERG=0.0113, CYP2D6_Sub=0.0130)."
+        f"(max|Delta|={max_diff:.10f}, exact y_test max|Delta|={max_y_diff:.1e}), verified exact unrounded population SDs "
+        f"(hERG=0.0113, CYP2D6_Sub=0.0130) & hERG clean_trva delta ({exp_mean_delta:+.6f}, p={float(w_p):.4f})."
     )
 
 
@@ -235,12 +341,15 @@ def verify_herg_trva_provenance(asset_dir: Path, group) -> None:
     te_conn_s = set(te_conn) - {None}
     te_ik14_u = ({_ik14(s) for s in te_can} | {_ik14(c) for c in te_conn}) - {None}
 
-    # Verify locked test summary digests
+    # Verify locked test summary digests & exact archived y_test bit-identity
     lts = prov.get("locked_test_summary")
     _require(isinstance(lts, dict), "Missing locked_test_summary in provenance JSON!")
     _require(lts.get("n_test") == len(te_df) == 132, 'Check failed: lts.get("n_test") == len(te_df) == 132')
     _require(lts.get("test_can_smiles_manifest_sha256") == _sha256_str("\n".join(_sha256_str(s) for s in te_can)), 'Check failed: lts.get("test_can_smiles_manifest_sha256") == _sha256_str("\\n".join(_sha256_str(s) for s in te_can))')
-    _require(lts.get("y_test_sha256") == _sha256_array_f64(te_df["Y"].to_numpy(dtype=np.float64)), 'Check failed: lts.get("y_test_sha256") == _sha256_array_f64(te_df["Y"].to_numpy(dtype=np.float64))')
+    y_te_ref = te_df["Y"].to_numpy(dtype=np.float64)
+    y_te_arch = np.asarray(z["y_test"], dtype=np.float64)
+    _require(np.array_equal(y_te_arch, y_te_ref) and float(np.max(np.abs(y_te_arch - y_te_ref))) == 0.0, "Exact y_test mismatch in herg_clean_trva_5seed_preds.npz")
+    _require(lts.get("y_test_sha256") == _sha256_array_f64(y_te_ref) == _sha256_array_f64(y_te_arch), 'Check failed: y_test_sha256 exact match against PyTDC and NPZ')
 
     # Verify exact 6/523 raw first-block InChIKey vs 7/523 3-key union
     n_raw_ik = sum(_ik14(s) in te_ik_raw_s for s in tv_df["Drug"])
@@ -438,11 +547,12 @@ def main() -> None:
     ap.add_argument("--tdc-data", type=Path, default=Path("data/tdc"), help="Directory for PyTDC admet_group cache")
     args = ap.parse_args()
     verify_sha256(args.dir)
+    args.tdc_data.mkdir(parents=True, exist_ok=True)
     group = admet_group(path=str(args.tdc_data))
     replay_tdc_all(args.dir, group)
     verify_herg_trva_provenance(args.dir, group)
     verify_fold_inductive_assets(args.dir)
-    print("\nALL RELEASE VERIFICATION CHECKS PASSED.")
+    print("\nALL 4/4 STAGES PASSED — ALL RELEASE VERIFICATION CHECKS PASSED.")
 
 
 if __name__ == "__main__":
