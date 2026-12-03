@@ -130,18 +130,24 @@ uv run python verify_openadmet.py --ci
 
 ### Replay Release `v0.1.0-tdc-5seed` (Flat Directory, No Repo Clone Needed)
 
+Use **Python 3.11 or 3.12** for the PyTDC replay (`PyTDC` does not yet support Python 3.13). Installing `PyTDC` with `--no-deps` avoids its stale optional pins while keeping the exact replay stack tested in a clean Python 3.12 environment:
+
 ```bash
 mkdir -p tdc_5seed_assets && cd tdc_5seed_assets
 gh release download v0.1.0-tdc-5seed -R ChimdinduDenalexOrakwue/openadmet-physics
 
-# Install replay dependencies in a clean Python 3.11–3.13 environment
-pip install PyTDC rdkit numpy scipy scikit-learn
+# Create a fresh Python 3.11 or 3.12 environment (tested on Python 3.12.13)
+uv venv --python 3.12 .venv-tdc
+source .venv-tdc/bin/activate
+uv pip install "rdkit>=2025.3,<2026.0" numpy scipy scikit-learn pandas requests tqdm fuzzywuzzy packaging huggingface-hub "setuptools<81"
+uv pip install --no-deps PyTDC
+# (Without uv: use `python3.12 -m venv .venv-tdc`, activate it, and replace `uv pip` with `pip`.)
 
-# Replay all 11 5-seed TDC admet_group archives + SHA-256 checks
-python replay_tdc_5seed.py --dir .
+# Replay all 11 5-seed TDC admet_group archives + SHA-256 checks (4/4 PASS)
+env -u PYTHONPATH python -OB replay_tdc_5seed.py --dir .
 
-# Replay fold-local Hill CYP + all 29 strictly fold-local tabular sensitivity archives
-python run_fold_local_inductive_sensitivity.py --part replay --release-dir .
+# Replay fold-local Hill CYP + all 29 strictly fold-local tabular sensitivity archives (2/2 PASS)
+env -u PYTHONPATH python -OB run_fold_local_inductive_sensitivity.py --part replay --release-dir .
 ```
 
 ### 6-Line Python Example
