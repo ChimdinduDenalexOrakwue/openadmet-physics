@@ -45,10 +45,10 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
 
-from src.metrics_and_stats import bootstrap_ci, compute_metric, st_rae
+from openadmet_physics.metrics_and_stats import bootstrap_ci, compute_metric, st_rae
 
 CUR = ROOT / "data" / "curated"
 FEAT = ROOT / "data" / "features"
@@ -68,7 +68,7 @@ def _holm_adjust(pvals: list[float]) -> list[float]:
 
 
 def check_zero_leakage(ci_mode: bool = False):
-    from src.curate_datasets import canonical_connectivity, canonicalize_smiles, inchi_key14
+    from openadmet_physics.curate_datasets import canonical_connectivity, canonicalize_smiles, inchi_key14
 
     # Always verify first-block InChIKey chemical invariants live
     assert inchi_key14("CCOP(=O)(Sc1ccccc1)Sc1ccccc1") == inchi_key14("CCO[P+]([O-])(Sc1ccccc1)Sc1ccccc1")
@@ -395,7 +395,7 @@ def check_unit_tests(ci_mode: bool = False):
     step_tag = "[3/5]" if ci_mode else "[4/6]"
     print(f"{step_tag} Running unit & chemical invariant tests (tests/test_openadmet.py)...")
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT)
+    env["PYTHONPATH"] = str(ROOT / "src")
     r = subprocess.run([sys.executable, str(ROOT / "tests" / "test_openadmet.py")], env=env, capture_output=True, text=True)
     assert r.returncode == 0, f"Unit tests failed:\n{r.stdout}\n{r.stderr}"
     print("  PASS:", r.stdout.strip().splitlines()[-1])
@@ -405,13 +405,13 @@ def check_cli_smoke(ci_mode: bool = False):
     step_tag = "[4/5]" if ci_mode else "[5/6]"
     print(f"{step_tag} Running CLI smoke tests...")
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT)
+    env["PYTHONPATH"] = str(ROOT / "src")
 
-    r0 = subprocess.run([sys.executable, "-m", "src.predict_cli", "inspect"], cwd=str(ROOT), env=env, capture_output=True, text=True)
+    r0 = subprocess.run([sys.executable, "-m", "openadmet_physics.predict_cli", "inspect"], cwd=str(ROOT), env=env, capture_output=True, text=True)
     assert r0.returncode == 0 and "Zero-Leakage: True" in r0.stdout, f"CLI inspect failed: {r0.stderr}"
 
     r1 = subprocess.run(
-        [sys.executable, "-m", "src.predict_cli", "featurize", "--json", "--smiles",
+        [sys.executable, "-m", "openadmet_physics.predict_cli", "featurize", "--json", "--smiles",
          "COc1ccc(CCN2CCC(Nc3nc4ccccc4n3Cc3ccc(F)cc3)CC2)cc1",
          "CC(=O)N1CCN(c2ccc(OC[C@H]3CO[C@](Cn4ccnc4)(c4ccc(Cl)cc4Cl)O3)cc2)CC1"],
         cwd=str(ROOT), env=env, capture_output=True, text=True,
@@ -423,7 +423,7 @@ def check_cli_smoke(ci_mode: bool = False):
     bundle_p = RES / "cli_models" / "openadmet_deploy_models.joblib"
     if not ci_mode and bundle_p.exists():
         r2 = subprocess.run(
-            [sys.executable, "-m", "src.predict_cli", "predict", "--json", "--smiles",
+            [sys.executable, "-m", "openadmet_physics.predict_cli", "predict", "--json", "--smiles",
              "COc1ccc(CCN2CCC(Nc3nc4ccccc4n3Cc3ccc(F)cc3)CC2)cc1"],
             cwd=str(ROOT), env=env, capture_output=True, text=True,
         )
