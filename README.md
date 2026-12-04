@@ -1,11 +1,14 @@
 # OpenADMET-PhysNet
 
+[![Interactive Web App](https://img.shields.io/badge/web%20explorer-openadmet--physics.pages.dev-16735B)](https://openadmet-physics.pages.dev)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24733473.svg)](https://doi.org/10.5281/zenodo.24733473)
 [![PyPI](https://img.shields.io/pypi/v/openadmet-physics.svg)](https://pypi.org/project/openadmet-physics/)
 [![CI](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/actions/workflows/ci.yml/badge.svg)](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/actions/workflows/ci.yml)
 [![Python 3.11–3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-1B365D)](#quickstart--exact-replay)
 [![Clean Splits](https://img.shields.io/badge/splits-tautomer--clean%20(17%2F17)-007A5E)](#headline-results)
 [![License: MIT](https://img.shields.io/badge/license-MIT-47505E)](LICENSE)
+
+> **Interactive Web Explorer:** [openadmet-physics.pages.dev](https://openadmet-physics.pages.dev) — inspect the 3-stage tautomer leak audit, test the live Hill CYP curve, and browse all 29 curated tests and 10 official 5-seed PyTDC tasks in your browser.
 
 ## Why Early Drug Safety Screening Matters
 
@@ -249,6 +252,7 @@ python verify_openadmet.py
 
 ## Preprint, Sister Projects & Citation
 
+- **Interactive Web Explorer:** [`openadmet-physics.pages.dev`](https://openadmet-physics.pages.dev) (source in `web/`).
 - **Preprint (Zenodo Concept DOI — Always Latest):** [DOI: 10.5281/zenodo.24733473](https://doi.org/10.5281/zenodo.24733473).
 - **Python Package (PyPI):** [`openadmet-physics`](https://pypi.org/project/openadmet-physics/).
 - **5-Seed & Sensitivity Archive:** [GitHub Release `v0.1.0-tdc-5seed`](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/releases/tag/v0.1.0-tdc-5seed).

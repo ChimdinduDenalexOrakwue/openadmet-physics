@@ -22,3 +22,8 @@ results/local_cache/
 *.sdf
 *.pdbqt
 *.joblib
+
+web/node_modules/
+web/dist/
+web/.wrangler/
+web/tsconfig.tsbuildinfo

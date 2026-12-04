@@ -30,3 +30,23 @@ jobs:
         run: pytest -v tests/test_openadmet.py
       - name: Run standalone archive & live 29-endpoint recomputation verifier
         run: python verify_openadmet.py --ci
+
+  web-explorer:
+    name: Web Explorer Fidelity & Build (Node 22)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web dependencies
+        run: npm ci
+      - name: Run data fidelity & static hygiene audit against results/
+        run: npm run test:fidelity
+      - name: Typecheck & build production bundle
+        run: npm run build
