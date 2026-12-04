@@ -89,22 +89,22 @@ export function HillWorkbenchSection() {
         <div className="section-header-row">
           <div className="section-heading-stack">
             <h2 className="section-title">
-              2. Adding missing safe drugs back into training{' '}
+              2. Adding weak blockers back into training{' '}
               <InfoTooltip
                 ariaLabel="Technical details on Hill primary-screen calibration"
-                content="Full 8-point dose-response curves ran mostly on active hits, leaving out safe drugs (CYP2D6 train median pIC50 is 4.73 vs. 2.31 in test). Using only the 49.5 µM primary training screen (4,376 drugs, 0/0/0 test overlap), a 3-parameter Hill isotherm fitted inside each training fold restores safe drugs with lower uncertainty weight (std = 0.55, w ≈ 0.29)."
+                content="Full 8-point dose-response curves ran mostly on active blockers, leaving out weak or inactive compounds (CYP2D6 train median pIC50 is 4.73 vs. 2.31 in test). Using only the 49.5 µM primary training screen (4,376 compounds, 0/0/0 test overlap), a 3-parameter Hill isotherm fitted inside each training fold restores assay-floor weak blockers with lower uncertainty weight (std = 0.55, w ≈ 0.29)."
               />
             </h2>
             <p className="section-intro">
-              Labs usually run full tests only on risky drugs. Without safe drugs in training, AI over-predicts risk.
-              Slide below to see how our curve turns quick one-dose screens into safety scores.
+              Labs usually run full curves only on active blockers. Without weak blockers in training, AI over-predicts
+              enzyme blocking. Slide below to see how our curve turns quick one-dose screens into blocking scores.
             </p>
           </div>
           <span className="plate-meta mono">4,376 quick-screen drugs · 0 test overlap</span>
         </div>
 
         <div className="hill-grid">
-          {/* Left Plate: Interactive Safe-Drug Curve Simulator */}
+          {/* Left Plate: Interactive Weak-Blocker Curve Simulator */}
           <div className="plate hill-sim-plate">
             <div className="hill-controls-top">
               <div className="control-cluster">
@@ -156,7 +156,7 @@ export function HillWorkbenchSection() {
                   Quick lab test: how strongly did this drug block the liver enzyme?
                 </label>
                 <span className={`tag-badge ${liveEval.isFloor ? 'tag-pine' : 'tag-vermilion'} mono`}>
-                  {inhPct}% · {liveEval.isFloor ? 'Safe Zone' : 'Risky Zone'}
+                  {inhPct}% · {liveEval.isFloor ? 'Weak Blocker (Floor)' : 'Active Blocker'}
                 </span>
               </div>
               <input
@@ -170,23 +170,23 @@ export function HillWorkbenchSection() {
                 className="sq-slider pine-slider"
               />
               <div className="slider-scale mono">
-                <span className="pine-val bold">0% Safe</span>
+                <span className="pine-val bold">0% Weak Blocker</span>
                 <span>~10% cutoff</span>
                 <span>50% Moderate</span>
                 <span className="risk-val bold">100% Strong Blocker</span>
               </div>
             </div>
 
-            {/* Live SVG Curve with Colored Safe Zone vs Risky Zone */}
+            {/* Live SVG Curve with Colored Assay-Floor Weak Blocker vs Active Blocker Zone */}
             <div className="hill-svg-wrap">
               <svg
                 viewBox={`0 0 ${W} ${H}`}
                 width="100%"
                 style={{ display: 'block' }}
                 role="img"
-                aria-label={`Interactive safety curve for ${isoData.isoform} fold ${selectedFold} showing the green Safe Zone missing from normal AI and the warm Risky Zone across 0 to 100 percent enzyme blocking`}
+                aria-label={`Interactive Hill calibration curve for ${isoData.isoform} fold ${selectedFold} showing the green assay-floor weak blockers zone missing from normal AI and the warm active blocker zone across 0 to 100 percent enzyme blocking`}
               >
-                {/* Safe Zone (0% to ~9.9%) - green tint */}
+                {/* Assay-floor weak blockers (0% to ~9.9%) - green tint */}
                 <rect
                   x={padL}
                   y={padT}
@@ -194,7 +194,7 @@ export function HillWorkbenchSection() {
                   height={plotH}
                   fill="#EBF6F2"
                 />
-                {/* Risky Zone (~9.9% to 100%) - subtle warm tint */}
+                {/* Active blocker zone (~9.9% to 100%) - subtle warm tint */}
                 <rect
                   x={toX(cutoffPct)}
                   y={padT}
@@ -259,7 +259,7 @@ export function HillWorkbenchSection() {
                       fontSize="9.5"
                       fontFamily="JetBrains Mono, monospace"
                     >
-                      {pct === 0 ? '0% Safe' : pct === 100 ? '100% Blocker' : `${pct}%`}
+                      {pct === 0 ? '0% Weak' : pct === 100 ? '100% Blocker' : `${pct}%`}
                     </text>
                   </g>
                 ))}
@@ -317,29 +317,29 @@ export function HillWorkbenchSection() {
                 />
 
                 {/* Zone Header Badges with opaque backdrop */}
-                <rect x={padL + 3} y={padT + 2} width="206" height="16" rx="2" fill="#FFFFFF" fillOpacity="0.95" />
+                <rect x={padL + 3} y={padT + 2} width="268" height="16" rx="2" fill="#FFFFFF" fillOpacity="0.95" />
                 <text
                   x={padL + 8}
                   y={padT + 13}
                   fill="#16735B"
-                  fontSize="8.8"
+                  fontSize="8.6"
                   fontWeight="700"
                   fontFamily="IBM Plex Sans, sans-serif"
                 >
-                  Safe Zone (missing from normal AI)
+                  Assay-floor weak blockers (missing from normal AI)
                 </text>
 
-                <rect x={W - padR - 178} y={padT + 2} width="174" height="16" rx="2" fill="#FFFFFF" fillOpacity="0.95" />
+                <rect x={W - padR - 182} y={padT + 2} width="178" height="16" rx="2" fill="#FFFFFF" fillOpacity="0.95" />
                 <text
                   x={W - padR - 8}
                   y={padT + 13}
                   textAnchor="end"
                   fill="#A63923"
-                  fontSize="8.8"
+                  fontSize="8.6"
                   fontWeight="700"
                   fontFamily="IBM Plex Sans, sans-serif"
                 >
-                  Risky Zone · {isoData.isoform} (Fold {selectedFold})
+                  Active Blocker · {isoData.isoform} (Fold {selectedFold})
                 </text>
               </svg>
             </div>
@@ -347,15 +347,15 @@ export function HillWorkbenchSection() {
             {/* Clean 3-Cell Live Output Strip */}
             <div className="sim-readout-grid sim-readout-3">
               <div className="sim-readout-cell">
-                <span className="mini-kpi-label mono">SAFETY SCORE (pIC50)</span>
+                <span className="mini-kpi-label mono">BLOCKING SCORE (pIC50)</span>
                 <span className={`sim-big mono ${liveEval.isFloor ? 'pine-val' : 'risk-val'}`}>
                   {liveEval.pIC50.toFixed(2)}
                 </span>
               </div>
               <div className="sim-readout-cell">
-                <span className="mini-kpi-label mono">DRUG ZONE</span>
+                <span className="mini-kpi-label mono">ASSAY ZONE</span>
                 <span className="sim-val">
-                  {liveEval.isFloor ? 'Safe — set to 2.15 floor' : 'Risky — scored by curve'}
+                  {liveEval.isFloor ? 'Weak blocker — 2.15 floor' : 'Active blocker — scored by curve'}
                 </span>
               </div>
               <div className="sim-readout-cell">
@@ -372,7 +372,7 @@ export function HillWorkbenchSection() {
             </div>
 
             <div className="plate-foot-note mono">
-              Restored {isoData.nSingleConcImputed.toLocaleString()} safe drugs ({isoData.nDrcBefore.toLocaleString()} →{' '}
+              Restored {isoData.nSingleConcImputed.toLocaleString()} weak blockers ({isoData.nDrcBefore.toLocaleString()} →{' '}
               {isoData.nTotalAfter.toLocaleString()} total) · Fold {selectedFold}: b={foldData.b.toFixed(3)}, δ=
               {foldData.delta.toFixed(3)}, s={foldData.slope.toFixed(2)}
             </div>
@@ -397,7 +397,7 @@ export function HillWorkbenchSection() {
               <div className="before-after-bars">
                 <div className="ba-bar-row">
                   <div className="ba-bar-head">
-                    <span className="ba-label">Before (risky drugs only)</span>
+                    <span className="ba-label">Before (active blockers only)</span>
                     <span className="mono risk-val bold">{hc.drcOnlyMacro.macro_mae.toFixed(3)} error</span>
                   </div>
                   <div className="ba-track">
@@ -407,7 +407,7 @@ export function HillWorkbenchSection() {
 
                 <div className="ba-bar-row">
                   <div className="ba-bar-head">
-                    <span className="ba-label bold-ink">After (safe drugs added)</span>
+                    <span className="ba-label bold-ink">After (weak blockers added)</span>
                     <span className="mono pine-val bold">{hc.calibratedMacro.macro_mae.toFixed(3)} error (−32.6%)</span>
                   </div>
                   <div className="ba-track">
@@ -479,8 +479,9 @@ export function HillWorkbenchSection() {
               </div>
 
               <p className="tdi-copy">
-                For delayed blocking (<span className="mono">CYP_TDI</span>), adding unmeasured safe drugs as negatives
-                drives most of the gain. Without those added negatives, accuracy drops below our tree baseline.
+                For delayed blocking (<span className="mono">CYP_TDI</span>), adding unmeasured primary-screen
+                non-binders as negatives drives most of the gain. Without those added negatives, accuracy drops below
+                our tree baseline.
               </p>
 
               <div className="tdi-compare-strip">

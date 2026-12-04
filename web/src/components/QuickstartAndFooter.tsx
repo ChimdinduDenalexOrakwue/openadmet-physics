@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import rawData from '../data/openadmetData.json';
 import {
   CONCEPT_DOI_URL,
   GITHUB_URL,
@@ -7,9 +8,12 @@ import {
   PYPI_URL,
   RELEASE_URL,
   RESEARCH_HUB_URL,
+  type OpenAdmetData,
 } from '../data/types.ts';
 import { BookIcon, CheckIcon, ClipboardIcon, DocIcon, GitHubIcon, GridIcon } from './Icons.tsx';
 import { InfoTooltip } from './InfoTooltip.tsx';
+
+const DATA = rawData as unknown as OpenAdmetData;
 
 type InstallTab = 'uv' | 'pip' | 'cli';
 
@@ -97,6 +101,10 @@ export function QuickstartAndFooter() {
   };
 
   const activeInstall = INSTALL_SNIPPETS[installTab];
+  const { cyp3a4TdiQm, siriusT3Pka } = DATA.physicsAndProteins.negativeResults;
+  const qmGlobalAurocs = [cyp3a4TdiQm.gapAuroc, cyp3a4TdiQm.fMinusAuroc, cyp3a4TdiQm.gSolvAuroc];
+  const qmMinAuroc = Math.min(...qmGlobalAurocs);
+  const qmMaxAuroc = Math.max(...qmGlobalAurocs);
 
   return (
     <>
@@ -306,8 +314,11 @@ export function QuickstartAndFooter() {
                 <div>
                   <div className="glossary-term">Global QM &amp; Rule-Based pKa Negative Results</div>
                   <div className="glossary-def">
-                    On CYP3A4_TDI (n = 398), global GFN2-xTB features flip direction (AUROC 0.4328–0.4530). On external
-                    SiriusT3 heterocycles, fast Hammett acidity rules degrade (bases MAE 1.430, acids MAE 1.544).
+                    On CYP3A4_TDI (n = {cyp3a4TdiQm.n}, {cyp3a4TdiQm.nPos} positives), global GFN2-xTB features flip
+                    direction (AUROC {qmMinAuroc.toFixed(4)}–{qmMaxAuroc.toFixed(4)}; local alerts{' '}
+                    {cyp3a4TdiQm.alertsAuroc.toFixed(4)}). On external SiriusT3 heterocycles, fast Hammett acidity rules
+                    degrade: bases MAE {siriusT3Pka.basesMae.toFixed(3)} (n = {siriusT3Pka.nBases}), acids MAE{' '}
+                    {siriusT3Pka.acidsMae.toFixed(3)} (n = {siriusT3Pka.nAcids}).
                   </div>
                 </div>
               </div>

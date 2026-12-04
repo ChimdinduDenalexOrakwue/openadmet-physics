@@ -123,7 +123,7 @@ export function HeroAdmetSvgDesktop() {
       width="100%"
       style={{ display: 'block' }}
       role="img"
-      aria-label="Two-step visual story: why standard drug AI gets fooled by 143 hidden duplicate drugs and missing safe drugs, versus how OpenADMET-PhysNet removes all 143 duplicates and adds safe drugs back with a math curve and 3D physics to cut liver-enzyme error by 32.6 percent"
+      aria-label="Two-step visual story: why standard drug AI gets fooled by 143 hidden duplicate drugs and missing weak blockers, versus how OpenADMET-PhysNet removes all 143 duplicates and adds weak blockers back with a Hill curve and 3D physics to cut liver-enzyme error by 32.6 percent"
     >
       {/* Left Panel: Why Standard Drug AI Gets Fooled */}
       <rect x="0.5" y="0.5" width="308" height="247" rx="3" fill="#FAF0ED" stroke="#E9CFC7" />
@@ -177,12 +177,12 @@ export function HeroAdmetSvgDesktop() {
         Same drug, different spelling
       </text>
 
-      {/* Step 2: Missing Safe Drugs */}
+      {/* Step 2: Missing Weak Blockers */}
       <rect x="16" y="146" width="276" height="68" rx="2" fill="#FFFFFF" stroke="#E6C7BE" strokeWidth="1.1" />
       <text x="26" y="161" fill="#A63923" fontSize="8.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-        2. MISSING SAFE DRUGS
+        2. MISSING WEAK BLOCKERS
       </text>
-      {/* Mini chart: missing safe vs risky only */}
+      {/* Mini chart: missing weak vs active only */}
       <line x1="26" y1="199" x2="152" y2="199" stroke="#C7C4B8" strokeWidth="1" />
       <rect x="30" y="174" width="14" height="25" fill="#ECEAE2" stroke="#C7C4B8" strokeDasharray="2 1.5" />
       <rect x="48" y="182" width="14" height="17" fill="#ECEAE2" stroke="#C7C4B8" strokeDasharray="2 1.5" />
@@ -191,10 +191,10 @@ export function HeroAdmetSvgDesktop() {
       <rect x="110" y="170" width="14" height="29" fill="#C84B31" />
       <rect x="128" y="179" width="14" height="20" fill="#C84B31" fillOpacity="0.85" />
       <text x="55" y="209" textAnchor="middle" fill="#646E7D" fontSize="7.2" fontFamily="IBM Plex Sans, sans-serif">
-        Safe (missing)
+        Weak (missing)
       </text>
       <text x="117" y="209" textAnchor="middle" fill="#A63923" fontSize="7.2" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
-        Risky only
+        Active only
       </text>
       <text x="162" y="182" fill="#14181F" fontSize="8.4" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
         Skewed training
@@ -203,7 +203,7 @@ export function HeroAdmetSvgDesktop() {
         Full lab curves run
       </text>
       <text x="162" y="205" fill="#646E7D" fontSize="7.6" fontFamily="IBM Plex Sans, sans-serif">
-        mostly on risky hits
+        mostly on active hits
       </text>
 
       <text x="16" y="234" fill="#A63923" fontSize="9.2" fontWeight="600" fontFamily="JetBrains Mono, monospace">
@@ -242,12 +242,12 @@ export function HeroAdmetSvgDesktop() {
         Matches core atom links · 0 test drugs edited
       </text>
 
-      {/* Fix 2: Safe-drug curve + 3D physics */}
+      {/* Fix 2: Hill curve + 3D physics */}
       <rect x="336" y="146" width="276" height="68" rx="2" fill="#FFFFFF" stroke="#B7DDD0" strokeWidth="1.1" />
       <text x="346" y="161" fill="#16735B" fontSize="8.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-        2. SAFE-DRUG CURVE + 3D PHYSICS
+        2. HILL CURVE + 3D PHYSICS
       </text>
-      {/* Mini Hill curve with safe zone */}
+      {/* Mini Hill curve with assay-floor weak blockers */}
       <rect x="348" y="170" width="28" height="33" fill="#EBF6F2" />
       <line x1="348" y1="203" x2="452" y2="203" stroke="#C7C4B8" strokeWidth="1" />
       <line x1="348" y1="170" x2="348" y2="203" stroke="#C7C4B8" strokeWidth="1" />
@@ -259,7 +259,7 @@ export function HeroAdmetSvgDesktop() {
       />
       <circle cx="408" cy="186" r="3" fill="#2457C5" />
       <text x="362" y="196" textAnchor="middle" fill="#16735B" fontSize="6.6" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
-        Safe
+        Weak
       </text>
       {/* Result badge */}
       <rect x="466" y="170" width="136" height="35" rx="2" fill="#EBF6F2" stroke="#C7E4D9" />
@@ -290,7 +290,7 @@ export function HeroAdmetSvgMobile() {
       width="100%"
       style={{ display: 'block' }}
       role="img"
-      aria-label="Why standard drug AI gets fooled by 143 hidden copies and missing safe drugs versus how OpenADMET-PhysNet removes all copies and cuts liver-enzyme error by 32.6 percent"
+      aria-label="Why standard drug AI gets fooled by 143 hidden copies and missing weak blockers versus how OpenADMET-PhysNet removes all copies and cuts liver-enzyme error by 32.6 percent"
     >
       <rect x="0.5" y="0.5" width="171" height="151" rx="3" fill="#FAF0ED" stroke="#E9CFC7" />
       <text x="10" y="18" fill="#C84B31" fontSize="8.2" fontWeight="700" fontFamily="JetBrains Mono, monospace">
@@ -305,10 +305,10 @@ export function HeroAdmetSvgMobile() {
       </text>
       <rect x="10" y="88" width="151" height="40" rx="2" fill="#FFFFFF" stroke="#E6C7BE" />
       <text x="18" y="104" fill="#A63923" fontSize="8.5" fontWeight="700" fontFamily="IBM Plex Sans, sans-serif">
-        2. Missing safe drugs
+        2. Missing weak blockers
       </text>
       <text x="18" y="118" fill="#646E7D" fontSize="7.6" fontFamily="IBM Plex Sans, sans-serif">
-        Labs curve risky hits only
+        Labs curve active hits only
       </text>
       <text x="10" y="143" fill="#A63923" fontSize="7.6" fontWeight="600" fontFamily="JetBrains Mono, monospace">
         Liver error: 0.989
@@ -330,7 +330,7 @@ export function HeroAdmetSvgMobile() {
         2. −32.6% liver error
       </text>
       <text x="196" y="118" fill="#47505E" fontSize="7.6" fontFamily="IBM Plex Sans, sans-serif">
-        Math curve + 3D physics
+        Hill curve + 3D physics
       </text>
       <text x="188" y="143" fill="#16735B" fontSize="7.6" fontWeight="600" fontFamily="JetBrains Mono, monospace">
         28 of 29 tests won

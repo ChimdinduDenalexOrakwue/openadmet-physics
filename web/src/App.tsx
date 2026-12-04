@@ -47,7 +47,7 @@ export function App() {
                 className={`nav-link${activeNav === 'hill-workbench' ? ' active' : ''}`}
                 onClick={() => setActiveNav('hill-workbench')}
               >
-                Safe Drugs Curve
+                Weak-Blocker Curve
               </a>
               <a
                 href="#benchmarks"
@@ -116,13 +116,13 @@ export function App() {
                 <h1 className="hero-title">Spot unsafe drugs before lab tests</h1>
                 <p className="hero-subtitle">
                   <span className="desktop-only-inline">
-                    Standard drug AI often fails in real labs. Hidden copies sneak into tests, and safe drugs go missing
-                    from training sets. We fix both flaws, then add 3D shape and human protein physics across 29 safety
-                    tests.
+                    Standard drug AI often fails in real labs. Hidden copies sneak into tests, and weak enzyme blockers
+                    go missing from training sets. We fix both flaws, then add 3D shape and human protein physics across
+                    29 safety tests.
                   </span>
                   <span className="mobile-only-inline">
-                    Removes 143 hidden duplicate drugs, adds missing safe drugs back, and uses 3D physics across 29
-                    safety tests.
+                    Removes 143 hidden duplicate drugs, adds weak blockers back, and uses 3D physics across 29 safety
+                    tests.
                   </span>
                 </p>
 
@@ -183,7 +183,7 @@ export function App() {
                     content="On OpenADMET CYP Direct Inhibition (n = 750), a 3-parameter Hill curve fitted on the 49.5 µM training screen (0 test overlap) cuts Macro MAE from 0.9890 to 0.6661 (−32.6%). Strictly fold-local Hill+SVD hits 0.6655, and MA-ST-RAE drops from 0.8167 to 0.5665 (−30.6%)."
                   />
                 </div>
-                <span className="metric-cell-sub">Error drops 0.989 → 0.666 with safe-drug curve</span>
+                <span className="metric-cell-sub">Error drops 0.989 → 0.666 with Hill curve</span>
               </div>
 
               <div className="metric-strip-cell">
@@ -228,7 +228,7 @@ export function App() {
         {/* Section 1: Catching hidden duplicate drugs */}
         <LeakAuditSection />
 
-        {/* Section 2: Adding missing safe drugs back into training */}
+        {/* Section 2: Adding weak blockers back into training */}
         <HillWorkbenchSection />
 
         {/* Section 3: How well it predicts real lab safety tests */}

@@ -253,11 +253,26 @@ approxEq(
   mech.OpenADMET_CYP3A4_TDI_QM_physics.xtb_gap_ev.univariate_auroc,
   1e-6
 );
+assert.equal(data.physicsAndProteins.negativeResults.cyp3a4TdiQm.n, 750);
+assert.equal(data.physicsAndProteins.negativeResults.cyp3a4TdiQm.nPos, 232);
+approxEq(data.physicsAndProteins.negativeResults.cyp3a4TdiQm.gapAuroc, 0.4406, 1e-6);
+approxEq(data.physicsAndProteins.negativeResults.cyp3a4TdiQm.fMinusAuroc, 0.4460, 1e-6);
+approxEq(data.physicsAndProteins.negativeResults.cyp3a4TdiQm.gSolvAuroc, 0.4542, 1e-6);
+approxEq(data.physicsAndProteins.negativeResults.cyp3a4TdiQm.alertsAuroc, 0.5556, 1e-6);
+assert.equal(data.physicsAndProteins.negativeResults.siriusT3Pka.nBases, 314);
 approxEq(
   data.physicsAndProteins.negativeResults.siriusT3Pka.basesMae,
   mech.OpenADMET_SiriusT3_pKa_validation.bases_mae,
   1e-6
 );
+approxEq(data.physicsAndProteins.negativeResults.siriusT3Pka.basesMae, 2.996, 1e-6);
+assert.equal(data.physicsAndProteins.negativeResults.siriusT3Pka.nAcids, 192);
+approxEq(
+  data.physicsAndProteins.negativeResults.siriusT3Pka.acidsMae,
+  mech.OpenADMET_SiriusT3_pKa_validation.acids_mae,
+  1e-6
+);
+approxEq(data.physicsAndProteins.negativeResults.siriusT3Pka.acidsMae, 3.415, 1e-6);
 console.log('✓ Verified multi-scale physics counts, 6 human PDB structures, and negative-result audit metrics');
 
 // 6. Static Hygiene Audit: Concept DOI 24733473 (0 v1 24733474), 0 PII, 0 placeholder affiliation, radius <= 4px, clipboard rejection handling
@@ -282,6 +297,15 @@ const forbidden = [
   { re: new RegExp(['Independent', 'Researcher'].join(' '), 'i'), label: 'placeholder affiliation' },
   { re: /@[a-z0-9.-]+\.(com|edu|org|io)/i, label: 'personal email' },
   { re: new RegExp(['24733', '474'].join('')), label: 'pinned v1 Zenodo DOI 24733474 (must use Concept DOI 24733473)' },
+  { re: /n\s*=\s*398/i, label: 'stale CYP3A4_TDI sample size (n = 398; must use dynamic n = 750)' },
+  { re: /0\.4328/, label: 'stale CYP3A4_TDI QM AUROC (0.4328; must use dynamic 0.4406–0.4542)' },
+  { re: /0\.4530/, label: 'stale CYP3A4_TDI QM AUROC (0.4530; must use dynamic 0.4406–0.4542)' },
+  { re: /1\.430/, label: 'stale SiriusT3 bases MAE (1.430; must use dynamic 2.996)' },
+  { re: /1\.544/, label: 'stale SiriusT3 acids MAE (1.544; must use dynamic 3.415)' },
+  { re: /Safe Zone/i, label: 'inaccurate clinical-safety assay-floor label ("Safe Zone")' },
+  { re: /\bsafe drugs\b/i, label: 'inaccurate assay-floor label ("safe drugs")' },
+  { re: /\bsafe-drug\b/i, label: 'inaccurate assay-floor label ("safe-drug")' },
+  { re: /Risky Zone/i, label: 'inaccurate assay-floor label ("Risky Zone")' },
 ];
 
 for (const file of srcFiles) {
@@ -306,6 +330,12 @@ assert.ok(
   'QuickstartAndFooter.tsx must clone repo before running openadmet-physics inspect'
 );
 assert.ok(qsSrc.includes('ORCID 0009-0003-9851-042X'), 'Footer must include author ORCID');
+assert.ok(
+  qsSrc.includes('physicsAndProteins.negativeResults') &&
+    qsSrc.includes('cyp3a4TdiQm') &&
+    qsSrc.includes('siriusT3Pka'),
+  'QuickstartAndFooter.tsx must bind Limits drawer negative results dynamically to data.physicsAndProteins.negativeResults'
+);
 
 const leakSrc = fs.readFileSync(path.join(WEB_DIR, 'src/components/LeakAuditSection.tsx'), 'utf8');
 assert.ok(
