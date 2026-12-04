@@ -557,6 +557,7 @@ select {
   border-radius: var(--radius-md);
   padding: 18px 20px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .plate-head-row {
@@ -734,6 +735,17 @@ select {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.leak-grid > *,
+.hill-grid > *,
+.hero-grid > *,
+.quickstart-grid > *,
+.ablation-limits-grid > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .mini-kpi-strip {
@@ -782,6 +794,8 @@ select {
 .table-scroll {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .editorial-table {
@@ -1106,6 +1120,8 @@ select {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .hill-controls-top {
@@ -2300,14 +2316,14 @@ details[open] > .drawer-trigger .drawer-icon::before {
 /* ---------- Responsive Breakpoints (1280px, 1024px, 768px, 390px) ---------- */
 @media (max-width: 1140px) {
   .hero-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
   .leak-grid,
   .hill-grid,
   .quickstart-grid,
   .ablation-limits-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .protein-grid,
   .scale-cards-grid {
@@ -2339,7 +2355,7 @@ details[open] > .drawer-trigger .drawer-icon::before {
     border-bottom: 1px solid var(--color-border-subtle);
   }
   .explorer-tabs-bar {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .mini-kpi-strip,
   .sim-readout-grid {
@@ -2347,7 +2363,7 @@ details[open] > .drawer-trigger .drawer-icon::before {
   }
   .details-grid,
   .glossary-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -2381,6 +2397,30 @@ details[open] > .drawer-trigger .drawer-icon::before {
     padding-top: 30px;
     padding-bottom: 32px;
   }
+  .plate {
+    padding: 14px 14px;
+  }
+  .table-plate {
+    padding: 10px 10px 12px 10px;
+  }
+  .editorial-table {
+    font-size: 11.5px;
+  }
+  .editorial-table th,
+  .editorial-table td {
+    padding: 7px 5px;
+  }
+  .bench-29-table .ep-name {
+    font-size: 11.5px;
+  }
+  .bench-29-table .ci-sub {
+    font-size: 9px;
+  }
+  .compact-hill-table th,
+  .compact-hill-table td {
+    padding: 6px 4px;
+    font-size: 11px;
+  }
   .hero-metric-strip,
   .stage-switcher-bar,
   .win-strip-grid,
@@ -2393,7 +2433,7 @@ details[open] > .drawer-trigger .drawer-icon::before {
   .disguise-verdict-row,
   .mini-kpi-strip.mini-kpi-3,
   .sim-readout-grid.sim-readout-3 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .metric-strip-cell {
     border-right: none;

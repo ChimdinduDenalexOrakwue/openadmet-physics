@@ -221,7 +221,7 @@ export function QuickstartAndFooter() {
               <span className="drawer-title-wrap">
                 <span className="drawer-title">Technical details</span>
                 <span className="drawer-sub">
-                  5-pillar blend, transductive vs. fold-local SVD, Holm-116 &amp; scaffold-cluster stats
+                  Model design, strict math split, and statistical checks
                 </span>
               </span>
               <span className="drawer-icon" aria-hidden="true" />
