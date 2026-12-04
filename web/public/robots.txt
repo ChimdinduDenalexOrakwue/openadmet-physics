@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://openadmet-physics.pages.dev/sitemap.xml
