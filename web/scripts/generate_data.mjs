@@ -22,6 +22,7 @@ const datasetAudit = readJson('data/curated/dataset_audit.json');
 const hillCal = readJson('data/curated/openadmet_cyp_hill_calibration.json');
 const cypDrcOnly = readJson('results/per_benchmark/openadmet__cyp_inhibition_drc_only.json');
 const cypCalibrated = readJson('results/per_benchmark/openadmet__cyp_inhibition.json');
+const cypFoldLocalHill = readJson('results/per_benchmark/openadmet__cyp_inhibition_fold_local_inductive.json');
 const cypTdi = readJson('results/per_benchmark/openadmet__cyp_tdi.json');
 const cypTdiMeasured = readJson('results/per_benchmark/openadmet__cyp_tdi_measured_only.json');
 const pxrBench = readJson('results/per_benchmark/openadmet__pxr_induction.json');
@@ -182,13 +183,13 @@ for (const ep of endpoints29) {
   if (fWin) fmPhysWins++;
 }
 
-// CYP Hill Calibration workbench payload
+// CYP Hill Calibration workbench payload (per-isoform fold-local MAEs from true fold-local Hill+SVD refit)
 const cypIsoforms = ['CYP1A2', 'CYP2C9', 'CYP2D6', 'CYP3A4'].map((iso) => {
   const tgt = `${iso}_pIC50_direct_inhibition`;
   const cal = hillCal.inhibition_calibration[iso];
   const drcRec = cypDrcOnly.targets[tgt];
   const postRec = cypCalibrated.targets[tgt].models.OpenADMET_PhysNet_Full;
-  const flRec = foldSvd.benchmarks.openadmet__cyp_inhibition.targets[tgt];
+  const flHillRec = cypFoldLocalHill.targets[tgt].models.OpenADMET_PhysNet_Full;
   return {
     isoform: iso,
     target: tgt,
@@ -200,7 +201,7 @@ const cypIsoforms = ['CYP1A2', 'CYP2C9', 'CYP2D6', 'CYP3A4'].map((iso) => {
     postTrainMedianPic50: cal.post_train_median_pIC50,
     drcOnlyTestMae: drcRec.models.OpenADMET_PhysNet_Full.test,
     calibratedTestMae: postRec.test,
-    foldLocalTestMae: flRec.fold_inductive_svd_test,
+    foldLocalTestMae: flHillRec.test,
     calibratedStRae: postRec.test_st_rae,
     calibratedSpearman: postRec.test_spearman,
     calibratedR2: postRec.test_r2,
@@ -216,6 +217,15 @@ const cypIsoforms = ['CYP1A2', 'CYP2C9', 'CYP2D6', 'CYP3A4'].map((iso) => {
     })),
   };
 });
+
+const foldLocalIsoformMean =
+  Math.round((cypIsoforms.reduce((acc, item) => acc + item.foldLocalTestMae, 0) / cypIsoforms.length) * 10000) /
+  10000;
+if (foldLocalIsoformMean !== foldHill.macro_summary_physnet_full.macro_mae) {
+  throw new Error(
+    `Fold-local Hill isoform mean (${foldLocalIsoformMean}) != fold_local_hill_params macro (${foldHill.macro_summary_physnet_full.macro_mae})`
+  );
+}
 
 // Official 10 TDC 5-seed tasks (canonical README Table 1B order)
 const TDC5_ORDER = [
@@ -267,6 +277,7 @@ const output = {
     summary: {
       totalRemovedTrainRows: 143,
       affectedSplitCount: affectedSplits.length,
+      stage3AffectedSplitCount: affectedSplits.filter((s) => s.stage3 > 0).length,
       stage1Canonical: 12,
       stage2Connectivity: 64,
       stage3InchiKey14: 67,

@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import rawData from '../data/openadmetData.json';
 import type { OpenAdmetData } from '../data/types.ts';
+import { DisguiseAtomSvg } from './Icons.tsx';
 import { InfoTooltip } from './InfoTooltip.tsx';
 
 const DATA = rawData as unknown as OpenAdmetData;
 
-type LeakStage = 'stage1' | 'stage2' | 'stage3' | 'intratrain';
+type LeakTab = 'text' | 'shape' | 'hydrogen' | 'repeats';
 
-interface StageTabMeta {
-  id: LeakStage;
+interface LeakTabMeta {
+  id: LeakTab;
   shortLabel: string;
   countBadge: string;
   headline: string;
@@ -16,66 +17,85 @@ interface StageTabMeta {
   tone: 'vermilion' | 'cobalt' | 'pine';
 }
 
-const STAGE_TABS: ReadonlyArray<StageTabMeta> = [
+const LEAK_TABS: ReadonlyArray<LeakTabMeta> = [
   {
-    id: 'stage1',
-    shortLabel: 'Stage 1: Canonical SMILES',
+    id: 'text',
+    shortLabel: 'Exact Text Copies',
     countBadge: '12',
-    headline: '12 exact text copies across 7 TDC splits',
+    headline: '12 exact text copies across 7 public tests',
     plainCopy:
-      'These train rows match a test drug letter-for-letter after cleaning salts. Even basic SMILES filters catch them, yet all 12 still sat inside raw public splits.',
+      'These study drugs match a test drug letter for letter after clearing salt tags. Even basic text checks spot them, yet all 12 stayed inside raw public data.',
     tone: 'cobalt',
   },
   {
-    id: 'stage2',
-    shortLabel: 'Stage 2: Connectivity & Stereo',
+    id: 'shape',
+    shortLabel: '3D Shape & Salt Copies',
     countBadge: '64',
-    headline: '64 stereoisomer and charge-normalized matches',
+    headline: '64 mirror-shape and salt copies caught',
     plainCopy:
-      'Stripping mirror-image tags and neutralizing charges catches 64 more leaking train rows. Most sit in hERG_Karim (56) and official TDC hERG (5).',
+      'Clearing mirror flips and charge tags catches 64 more study copies. Most sat in two heart-safety sets (hERG_Karim and hERG).',
     tone: 'cobalt',
   },
   {
-    id: 'stage3',
-    shortLabel: 'Stage 3: Tautomer & Charge InChIKey-14',
+    id: 'hydrogen',
+    shortLabel: 'Shifted-Hydrogen Disguises',
     countBadge: '67',
-    headline: '67 disguised drug copies missed by SMILES filters',
+    headline: '67 disguised drugs across 6 public tests',
     plainCopy:
-      'Matching the 14-character InChIKey connectivity core catches 67 more leaking train rows (59 global unique keys; 62 per-suite sum; 0/67 heavy-atom mismatches).',
+      'One moving hydrogen atom or charge makes the same drug look brand new as text. Checking the core atom frame catches 67 more copies across 6 public tests.',
     tone: 'vermilion',
   },
   {
-    id: 'intratrain',
-    shortLabel: 'Intra-Train Duplicates',
-    countBadge: '153 Hep.',
-    headline: '153 repeated drugs inside Clearance_Hepatocyte_AZ train',
+    id: 'repeats',
+    shortLabel: 'Repeat Study Cards',
+    countBadge: '153',
+    headline: '153 repeat cards inside one liver-clearance set',
     plainCopy:
-      'Before cross-validation, we also merge exact duplicate drugs inside each training set so copies cannot leak across CV folds. Official test splits stay untouched.',
+      'We also merge repeated drugs inside each study set so copies never slip across practice folds. Final test sets stay untouched.',
     tone: 'pine',
   },
 ];
 
+const EXAMPLE_TABS: ReadonlyArray<{ id: 'tautomer' | 'charge' | 'real_tdc'; label: string; plain: string }> = [
+  {
+    id: 'tautomer',
+    label: 'Hopping H',
+    plain: 'In water, one H atom hops from O to N. Text checks call them two drugs, but the core frame is the same.',
+  },
+  {
+    id: 'charge',
+    label: 'Charge Flip',
+    plain: 'One file writes a neutral double bond; the other writes plus and minus charges. Both are the exact same drug.',
+  },
+  {
+    id: 'real_tdc',
+    label: 'Real Leak',
+    plain: 'Found inside real public liver-enzyme tests (CYP2C9 & CYP2D6): charged form in study, neutral form in test.',
+  },
+];
+
 export function LeakAuditSection() {
-  const [activeStage, setActiveStage] = useState<LeakStage>('stage3');
+  const [activeTab, setActiveTab] = useState<LeakTab>('hydrogen');
   const [exampleIdx, setExampleIdx] = useState<number>(0);
 
   const { summary, affectedSplits, intraTrainSplits, chemicalExamples } = DATA.leakageAudit;
   const hergOfficial = DATA.tdc5Seed.officialTasks.find((t) => t.tdcName === 'hERG')!;
   const hergClean = DATA.tdc5Seed.hergCleanTrva;
 
-  const stageMeta = STAGE_TABS.find((t) => t.id === activeStage) ?? STAGE_TABS[2];
+  const tabMeta = LEAK_TABS.find((t) => t.id === activeTab) ?? LEAK_TABS[2];
   const activeExample = chemicalExamples[exampleIdx] ?? chemicalExamples[0];
+  const activeExMeta = EXAMPLE_TABS[exampleIdx] ?? EXAMPLE_TABS[0];
 
-  const getStageValue = (split: (typeof affectedSplits)[number]) => {
-    if (activeStage === 'stage1') return split.stage1;
-    if (activeStage === 'stage2') return split.stage2;
+  const getTabValue = (split: (typeof affectedSplits)[number]) => {
+    if (activeTab === 'text') return split.stage1;
+    if (activeTab === 'shape') return split.stage2;
     return split.stage3;
   };
 
-  const maxStageVal =
-    activeStage === 'intratrain'
+  const maxBarVal =
+    activeTab === 'repeats'
       ? Math.max(...intraTrainSplits.map((r) => r.duplicatesMerged), 1)
-      : Math.max(...affectedSplits.map((r) => getStageValue(r)), 1);
+      : Math.max(...affectedSplits.map((r) => getTabValue(r)), 1);
 
   return (
     <section id="leak-audit" className="band-section">
@@ -83,28 +103,28 @@ export function LeakAuditSection() {
         <div className="section-header-row">
           <div className="section-heading-stack">
             <h2 className="section-title">
-              3-Stage Chemical Leak &amp; Tautomer Inspector{' '}
+              1. Catching hidden duplicate drugs{' '}
               <InfoTooltip
-                ariaLabel="About the 3-stage chemical leak audit"
-                content="We check train and test overlap in three steps: (1) clean canonical SMILES, (2) neutral stereo-free bonds, and (3) the 14-char InChIKey core. We drop leaking train rows only. Every official test set stays 100% untouched."
+                ariaLabel="Technical details on the three-check molecule leak audit"
+                content="Three-stage deduplication: (1) salt-stripped canonical SMILES (12 rows), (2) neutralized stereo-free connectivity (64 rows), and (3) 14-char InChIKey connectivity core (67 rows across 6 TDC splits; 59 global unique keys; 0/67 heavy-atom mismatches). All 143 removed rows span 7 TDC splits and come from training sets only — every official test split stays 100% untouched."
               />
             </h2>
             <p className="section-intro">
-              Standard text checks miss identical drugs written in a shifted hydrogen or charge form. Our 3-stage audit
-              found <strong>{summary.totalRemovedTrainRows}</strong> leaking train rows across{' '}
-              <strong>{summary.affectedSplitCount}</strong> TDC splits and cut overlap to{' '}
-              <span className="mono">0 / 0 / 0</span> across all 17 suites.
+              One drug can look new on paper when its text changes. We found{' '}
+              <strong>{summary.totalRemovedTrainRows}</strong> hidden copies across{' '}
+              <strong>{summary.affectedSplitCount}</strong> public study sets and cut them before training. Zero test
+              drugs were changed.
             </p>
           </div>
           <span className="plate-meta mono">
-            {summary.totalRemovedTrainRows} leaks cut · {summary.officialTestRowsAltered} test rows altered
+            {summary.totalRemovedTrainRows} copies cut · {summary.officialTestRowsAltered} test drugs edited
           </span>
         </div>
 
-        {/* Interactive 4-Stage Switcher */}
-        <div className="stage-switcher-bar" role="tablist" aria-label="Chemical leakage audit stage">
-          {STAGE_TABS.map((tab) => {
-            const isActive = activeStage === tab.id;
+        {/* Plain-English 4-Tab Switcher */}
+        <div className="stage-switcher-bar" role="tablist" aria-label="Duplicate drug check type">
+          {LEAK_TABS.map((tab) => {
+            const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
@@ -112,7 +132,7 @@ export function LeakAuditSection() {
                 role="tab"
                 aria-selected={isActive}
                 className={`stage-tab${isActive ? ' active' : ''} tone-${tab.tone}`}
-                onClick={() => setActiveStage(tab.id)}
+                onClick={() => setActiveTab(tab.id)}
               >
                 <span className="stage-tab-label">{tab.shortLabel}</span>
                 <span className="stage-tab-count mono">{tab.countBadge}</span>
@@ -122,84 +142,76 @@ export function LeakAuditSection() {
         </div>
 
         <div className="leak-grid">
-          {/* Left Plate: Active Stage Per-Suite Breakdown */}
+          {/* Left Plate: Active Check Breakdown */}
           <div className="plate leak-breakdown-plate">
             <div className="plate-head-stack">
               <div className="plate-title-with-tip">
-                <h3 className="plate-title">{stageMeta.headline}</h3>
+                <h3 className="plate-title">{tabMeta.headline}</h3>
                 <InfoTooltip
                   align="right"
-                  ariaLabel="Stage 3 unique key reconciliation"
-                  content={`Stage 3 cuts ${summary.stage3InchiKey14} train rows across 7 TDC splits: ${summary.stage3HergKarimRows} in hERG_Karim, ${summary.stage3OfficialAdmetGroupRows} across 4 official admet_group splits (CYP2C9 1, CYP2D6 2, CYP3A4 2, hERG 1), and ${summary.stage3Cyp2c19Rows} in CYP2C19. Those 67 rows map to ${summary.stage3GlobalUniqueKeys} unique global keys (${summary.stage3PerSuiteKeySum} suite sum) with ${summary.stage3HeavyAtomMismatches}/67 heavy-atom mismatches.`}
+                  ariaLabel="Exact split breakdown for shifted-hydrogen and total removed rows"
+                  content={`The ${summary.stage3InchiKey14} shifted-hydrogen/charge matches span ${summary.stage3AffectedSplitCount} TDC splits: hERG_Karim (${summary.stage3HergKarimRows}), CYP2C9 (1), CYP2D6 (2), CYP3A4 (2), hERG (1), and CYP2C19 (${summary.stage3Cyp2c19Rows}); CYP1A2 had 0. All ${summary.totalRemovedTrainRows} removed rows across all three checks span ${summary.affectedSplitCount} TDC splits. The ${summary.stage3InchiKey14} rows map to ${summary.stage3GlobalUniqueKeys} unique global InChIKey-14 cores (${summary.stage3PerSuiteKeySum} suite sum) with ${summary.stage3HeavyAtomMismatches}/67 heavy-atom mismatches.`}
                 />
               </div>
-              <p className="plate-caption">{stageMeta.plainCopy}</p>
+              <p className="plate-caption">{tabMeta.plainCopy}</p>
             </div>
 
-            {/* KPI Mini-Strip inside Left Plate */}
-            {activeStage !== 'intratrain' ? (
-              <div className="mini-kpi-strip">
+            {/* Clean 3-Box Summary Strip */}
+            {activeTab !== 'repeats' ? (
+              <div className="mini-kpi-strip mini-kpi-3">
                 <div className="mini-kpi">
-                  <span className="mini-kpi-label mono">TOTAL CUT (7 SPLITS)</span>
-                  <span className="mini-kpi-val mono">{summary.totalRemovedTrainRows} rows</span>
-                </div>
-                <div className="mini-kpi">
-                  <span className="mini-kpi-label mono">STAGE 3 KEYS</span>
+                  <span className="mini-kpi-label mono">TOTAL REMOVED</span>
                   <span className="mini-kpi-val mono">
-                    {summary.stage3GlobalUniqueKeys} global / {summary.stage3PerSuiteKeySum} sum
+                    {summary.totalRemovedTrainRows} rows ({summary.affectedSplitCount} tests)
                   </span>
                 </div>
                 <div className="mini-kpi">
-                  <span className="mini-kpi-label mono">HEAVY-ATOM MISMATCH</span>
-                  <span className="mini-kpi-val mono pine-val">
-                    {summary.stage3HeavyAtomMismatches} / {summary.stage3InchiKey14}
+                  <span className="mini-kpi-label mono">SHIFTED-H DISGUISES</span>
+                  <span className="mini-kpi-val mono risk-val">
+                    {summary.stage3InchiKey14} rows ({summary.stage3AffectedSplitCount} tests)
                   </span>
                 </div>
                 <div className="mini-kpi">
-                  <span className="mini-kpi-label mono">OFFICIAL TEST SPLITS</span>
-                  <span className="mini-kpi-val mono pine-val">100% untouched</span>
+                  <span className="mini-kpi-label mono">TEST SETS EDITED</span>
+                  <span className="mini-kpi-val mono pine-val">0 (100% untouched)</span>
                 </div>
               </div>
             ) : (
-              <div className="mini-kpi-strip">
+              <div className="mini-kpi-strip mini-kpi-3">
                 <div className="mini-kpi">
-                  <span className="mini-kpi-label mono">TOP DUPLICATE SUITE</span>
+                  <span className="mini-kpi-label mono">MOST REPEATS</span>
                   <span className="mini-kpi-val mono risk-val">Clearance_Hep (153)</span>
                 </div>
                 <div className="mini-kpi">
-                  <span className="mini-kpi-label mono">TRAIN ROWS MERGED</span>
-                  <span className="mini-kpi-val mono">970 → 817</span>
+                  <span className="mini-kpi-label mono">STUDY SET MERGED</span>
+                  <span className="mini-kpi-val mono">970 → 817 drugs</span>
                 </div>
                 <div className="mini-kpi">
-                  <span className="mini-kpi-label mono">SECOND LARGEST</span>
-                  <span className="mini-kpi-val mono">hERG_Karim (125)</span>
-                </div>
-                <div className="mini-kpi">
-                  <span className="mini-kpi-label mono">CROSS-FOLD SCAFFOLDS</span>
-                  <span className="mini-kpi-val mono pine-val">0 / 17 suites</span>
+                  <span className="mini-kpi-label mono">LEAKS LEFT</span>
+                  <span className="mini-kpi-val mono pine-val">0 across 17 sets</span>
                 </div>
               </div>
             )}
 
-            {/* Table + Visual Bar Breakdown */}
+            {/* Breakdown Table */}
             <div className="table-scroll">
-              {activeStage !== 'intratrain' ? (
+              {activeTab !== 'repeats' ? (
                 <table className="editorial-table leak-table">
                   <thead>
                     <tr>
-                      <th>TDC Split</th>
-                      <th className="hide-mobile-col">Group</th>
-                      <th className="num">S1</th>
-                      <th className="num">S2</th>
-                      <th className="num">S3 (IK-14)</th>
-                      <th className="num">Total Cut</th>
-                      <th className="hide-mobile-col">Train → Clean (Test)</th>
+                      <th>Public Test</th>
+                      <th className="hide-mobile-col">Set</th>
+                      <th className="num">Text</th>
+                      <th className="num">Shape</th>
+                      <th className="num">Shifted H</th>
+                      <th className="num">Total</th>
+                      <th className="hide-mobile-col">Study → Clean</th>
                     </tr>
                   </thead>
                   <tbody>
                     {affectedSplits.map((row) => {
-                      const val = getStageValue(row);
-                      const pct = val > 0 ? Math.max(8, Math.round((val / maxStageVal) * 100)) : 0;
+                      const val = getTabValue(row);
+                      const pct = val > 0 ? Math.max(8, Math.round((val / maxBarVal) * 100)) : 0;
                       const isOfficial = row.splitKind.startsWith('Official');
                       return (
                         <tr key={row.key} className={val > 0 ? 'row-active-stage' : 'row-muted-stage'}>
@@ -208,7 +220,7 @@ export function LeakAuditSection() {
                               <span className="split-name mono">{row.label}</span>
                               <div className="inline-bar-track" aria-hidden="true">
                                 <div
-                                  className={`inline-bar-fill tone-${stageMeta.tone}`}
+                                  className={`inline-bar-fill tone-${tabMeta.tone}`}
                                   style={{ width: `${pct}%` }}
                                 />
                               </div>
@@ -219,22 +231,22 @@ export function LeakAuditSection() {
                               {isOfficial ? 'Official' : 'Extended'}
                             </span>
                           </td>
-                          <td className={`num mono${activeStage === 'stage1' && row.stage1 > 0 ? ' bold-ink' : ' muted-num'}`}>
+                          <td className={`num mono${activeTab === 'text' && row.stage1 > 0 ? ' bold-ink' : ' muted-num'}`}>
                             {row.stage1}
                           </td>
-                          <td className={`num mono${activeStage === 'stage2' && row.stage2 > 0 ? ' bold-ink' : ' muted-num'}`}>
+                          <td className={`num mono${activeTab === 'shape' && row.stage2 > 0 ? ' bold-ink' : ' muted-num'}`}>
                             {row.stage2}
                           </td>
                           <td
                             className={`num mono${
-                              activeStage === 'stage3' && row.stage3 > 0 ? ' risk-val bold' : ' muted-num'
+                              activeTab === 'hydrogen' && row.stage3 > 0 ? ' risk-val bold' : ' muted-num'
                             }`}
                           >
                             {row.stage3}
                           </td>
                           <td className="num mono bold-ink">{row.totalRemoved}</td>
                           <td className="mono muted-num hide-mobile-col">
-                            {row.rawTrain.toLocaleString()} → {row.cleanTrain.toLocaleString()} ({row.testCount.toLocaleString()})
+                            {row.rawTrain.toLocaleString()} → {row.cleanTrain.toLocaleString()}
                           </td>
                         </tr>
                       );
@@ -242,14 +254,13 @@ export function LeakAuditSection() {
                   </tbody>
                   <tfoot>
                     <tr>
-                      <td colSpan={2} className="bold-ink">
-                        7 Affected TDC Splits (10 others had 0)
-                      </td>
+                      <td className="bold-ink">7 Tests Total (6 with Shifted H)</td>
+                      <td className="hide-mobile-col" />
                       <td className="num mono bold-ink">{summary.stage1Canonical}</td>
                       <td className="num mono bold-ink">{summary.stage2Connectivity}</td>
                       <td className="num mono risk-val bold">{summary.stage3InchiKey14}</td>
                       <td className="num mono bold-ink">{summary.totalRemovedTrainRows}</td>
-                      <td className="mono pine-val hide-mobile-col">Post-clean: 0 / 0 / 0</td>
+                      <td className="mono pine-val hide-mobile-col">0 leaks left</td>
                     </tr>
                   </tfoot>
                 </table>
@@ -257,16 +268,16 @@ export function LeakAuditSection() {
                 <table className="editorial-table leak-table">
                   <thead>
                     <tr>
-                      <th>TDC Suite</th>
-                      <th className="hide-mobile-col">Group</th>
-                      <th className="num">Merged Copies</th>
-                      <th className="num">Train → Clean</th>
+                      <th>Public Test</th>
+                      <th className="hide-mobile-col">Set</th>
+                      <th className="num">Merged</th>
+                      <th className="num">Study → Clean</th>
                       <th className="num hide-mobile-col">Test (Untouched)</th>
                     </tr>
                   </thead>
                   <tbody>
                     {intraTrainSplits.slice(0, 8).map((row) => {
-                      const pct = Math.max(6, Math.round((row.duplicatesMerged / maxStageVal) * 100));
+                      const pct = Math.max(6, Math.round((row.duplicatesMerged / maxBarVal) * 100));
                       const isTop = row.key === 'TDC::Clearance_Hepatocyte_AZ';
                       return (
                         <tr key={row.key} className={isTop ? 'highlight-warm-row' : undefined}>
@@ -306,122 +317,116 @@ export function LeakAuditSection() {
             </div>
 
             <div className="plate-foot-note">
-              <strong>Stage-3 breakdown:</strong> {summary.stage3HergKarimRows} rows in{' '}
-              <span className="mono">hERG_Karim</span>, {summary.stage3OfficialAdmetGroupRows} across 4 official{' '}
-              <span className="mono">admet_group</span> splits, and {summary.stage3Cyp2c19Rows} in{' '}
-              <span className="mono">CYP2C19_Veith</span>. All 4 OpenADMET challenge suites had 0 train-test overlap.
+              The <strong>{summary.stage3InchiKey14}</strong> shifted-hydrogen disguises span{' '}
+              <strong>{summary.stage3AffectedSplitCount}</strong> public splits ({summary.stage3HergKarimRows} in{' '}
+              <span className="mono">hERG_Karim</span>, 6 across 4 official splits, 2 in{' '}
+              <span className="mono">CYP2C19</span>). All 4 OpenADMET challenge sets had 0 leaks.
             </div>
           </div>
 
-          {/* Right Column: Stacked Visual Disguise Card + Separated hERG Ablation Card */}
+          {/* Right Column: Visual Disguise Diagram + Heart-Safety Clean Check */}
           <div className="leak-right-stack">
-            {/* Chemical-Form Disguise Interactive Card */}
+            {/* Upgraded Visual Disguise Card */}
             <div className="plate disguise-plate">
               <div className="plate-head-row">
                 <div className="plate-title-with-tip">
-                  <h3 className="plate-title">How one drug fools a SMILES filter</h3>
+                  <h3 className="plate-title">See how one moving atom fools text checks</h3>
                   <InfoTooltip
                     align="right"
-                    ariaLabel="Why InChIKey-14 catches tautomers and charge forms"
-                    content="The first 14 letters of an InChIKey track only the core atom links. Moving a hydrogen atom or formal charge changes later blocks, not the first 14 letters. So both forms share one key."
+                    ariaLabel="How InChIKey-14 catches shifted hydrogen and charge forms"
+                    content="The first 14 characters of an InChIKey encode only the heavy-atom connectivity frame. Shifting a hydrogen atom (tautomer) or formal charge alters later blocks, not the first 14 characters — so both forms share one core ID."
                   />
                 </div>
-                <div className="mini-tab-row" role="tablist" aria-label="Chemical disguise example">
-                  {['H-Shift', 'Charge', 'Real TDC'].map((lbl, idx) => (
+                <div className="mini-tab-row" role="tablist" aria-label="Disguised drug example">
+                  {EXAMPLE_TABS.map((ex, idx) => (
                     <button
-                      key={lbl}
+                      key={ex.id}
                       type="button"
                       role="tab"
                       aria-selected={exampleIdx === idx}
                       className={`mini-tab${exampleIdx === idx ? ' active' : ''}`}
                       onClick={() => setExampleIdx(idx)}
                     >
-                      {lbl}
+                      {ex.label}
                     </button>
                   ))}
                 </div>
               </div>
 
-              <p className="plate-caption">{activeExample.plainExplain}</p>
+              <p className="plate-caption">{activeExMeta.plain}</p>
 
-              {/* Side-by-Side Disguise Comparison SVG + SMILES */}
-              <div className="disguise-pair-grid">
-                <div className="disguise-form-box form-train">
-                  <span className="form-kicker mono">TRAIN FORM</span>
-                  <div className="form-label">{activeExample.labelA}</div>
-                  <code className="form-smiles mono">{activeExample.smilesA}</code>
+              {/* Visual Study Set vs Final Exam Diagram */}
+              <div className="disguise-svg-frame">
+                <DisguiseAtomSvg kind={activeExMeta.id} />
+              </div>
+
+              {/* Plain Verdict Row */}
+              <div className="disguise-verdict-row">
+                <div className="verdict-chip verdict-miss">
+                  <span className="verdict-kicker mono">TEXT CHECK</span>
+                  <span className="verdict-text">&ldquo;Different!&rdquo;</span>
                 </div>
-                <div className="disguise-arrow-col" aria-hidden="true">
-                  <span className="disguise-neq mono">SMILES ≠</span>
-                  <span className="disguise-eq mono">IK-14 =</span>
-                </div>
-                <div className="disguise-form-box form-test">
-                  <span className="form-kicker mono">TEST FORM</span>
-                  <div className="form-label">{activeExample.labelB}</div>
-                  <code className="form-smiles mono">{activeExample.smilesB}</code>
+                <div className="verdict-chip verdict-catch">
+                  <span className="verdict-kicker mono">OUR ATOM-CORE CHECK</span>
+                  <span className="verdict-text">&ldquo;Same drug — removed from study set!&rdquo;</span>
                 </div>
               </div>
 
               <div className="ik14-match-strip">
-                <span className="mono ik14-tag">SHARED INCHIKEY-14</span>
+                <span className="mono ik14-tag">SHARED CORE ID</span>
                 <code className="mono ik14-code">{activeExample.inchiKey14}</code>
-                <span className="ik14-src">{activeExample.sourceNote}</span>
+                <span className="ik14-src mono">
+                  {activeExample.smilesA.slice(0, 18)}
+                  {activeExample.smilesA.length > 18 ? '…' : ''} ≠ {activeExample.smilesB.slice(0, 18)}
+                  {activeExample.smilesB.length > 18 ? '…' : ''}
+                </span>
               </div>
             </div>
 
-            {/* Separated 5-Seed hERG Clean Ablation Card */}
+            {/* Heart-Safety Clean Split Check */}
             <div className="plate herg-ablation-plate">
               <div className="plate-head-row">
                 <div className="plate-title-with-tip">
-                  <h3 className="plate-title">Separated hERG 5-Seed Clean Ablation</h3>
+                  <h3 className="plate-title">Heart-safety clean check (hERG)</h3>
                   <InfoTooltip
                     align="right"
-                    ariaLabel="About the separated hERG clean_trva 5-seed ablation"
-                    content="Kept separate from official unmodified PyTDC runs. Here we drop test overlaps from BOTH train ([5,6,5,7,6]) and valid ([2,1,2,0,1]) across Seeds 1–5. That leaves 0 overlap in train and valid, while test (n = 132) stays untouched. Raw IK-14 overlap is 6/523; 3-key union is 7/523."
+                    ariaLabel="Technical details on the separated hERG clean_trva 5-seed ablation"
+                    content="Kept strictly separate from official unmodified PyTDC leaderboard scores. Here we remove test overlaps from both train ([5,6,5,7,6]) and validation ([2,1,2,0,1]) across Seeds 1–5, leaving 0 overlap while test (n = 132) stays untouched. Raw InChIKey-14 overlap is 6/523; 3-key union is 7/523. Exact 4-decimal scores: 0.8633 ± 0.0109 vs. 0.8713 ± 0.0068 (mean Δ +0.007987, two-sided Wilcoxon p = 0.1875)."
                   />
                 </div>
-                <span className="tag-badge tag-cobalt">Separate Ablation</span>
+                <span className="tag-badge tag-cobalt">5-Run Check</span>
               </div>
 
               <p className="plate-caption">
-                Removing the <span className="mono">{hergClean.rawIk14Overlap}</span> raw IK-14 (
-                <span className="mono">{hergClean.unionOverlap}</span> union) overlaps from both train and valid moves{' '}
-                <strong>PhysNet Full</strong> upward on 4 of 5 seeds.
+                Removing overlapping copies from both study and check splits nudges scores up on{' '}
+                <strong>{hergClean.nSeedsImproved} of 5</strong> runs.
               </p>
 
               <div className="herg-compare-grid">
                 <div className="herg-stat-box">
-                  <span className="mini-kpi-label mono">OFFICIAL UNMODIFIED</span>
+                  <span className="mini-kpi-label mono">ORIGINAL PUBLIC SPLIT</span>
                   <div className="herg-big-num mono">
                     {hergOfficial.evalFull[0].toFixed(3)} ± {hergOfficial.evalFull[1].toFixed(3)}
                   </div>
-                  <div className="herg-sub mono">
-                    Exact {hergOfficial.exactMean4.toFixed(4)} ± {hergOfficial.exactStd4.toFixed(4)} · MapLight{' '}
-                    {hergOfficial.evalMaplight[0].toFixed(3)}
-                  </div>
+                  <div className="herg-sub mono">MapLight: {hergOfficial.evalMaplight[0].toFixed(3)}</div>
                 </div>
 
                 <div className="herg-stat-box tone-pine-box">
-                  <span className="mini-kpi-label mono">CLEAN_TRVA (0 OVERLAP)</span>
+                  <span className="mini-kpi-label mono">COPIES REMOVED</span>
                   <div className="herg-big-num mono pine-val">
                     {hergClean.evalFull[0].toFixed(3)} ± {hergClean.evalFull[1].toFixed(3)}
                   </div>
-                  <div className="herg-sub mono">
-                    Exact {hergClean.exactMean4.toFixed(4)} ± {hergClean.exactStd4.toFixed(4)} · MapLight{' '}
-                    {hergClean.evalMaplight[0].toFixed(3)}
-                  </div>
+                  <div className="herg-sub mono">MapLight: {hergClean.evalMaplight[0].toFixed(3)}</div>
                 </div>
               </div>
 
               <div className="herg-delta-bar">
                 <span>
                   Observed positive shift:{' '}
-                  <strong className="mono pine-val">+{hergClean.meanDeltaUnrounded.toFixed(6)}</strong> (
-                  {hergClean.nSeedsImproved}/5 seeds higher)
+                  <strong className="mono pine-val">+{hergClean.meanDeltaUnrounded.toFixed(4)}</strong> (
+                  {hergClean.nSeedsImproved}/5 higher)
                 </span>
-                <span className="mono muted-num">
-                  Wilcoxon p = {hergClean.wilcoxonP.toFixed(4)} (not significant at n = 5)
-                </span>
+                <span className="mono muted-num">p = {hergClean.wilcoxonP.toFixed(4)} (small n = 5)</span>
               </div>
             </div>
           </div>

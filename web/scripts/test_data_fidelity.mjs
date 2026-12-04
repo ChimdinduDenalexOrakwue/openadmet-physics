@@ -34,6 +34,7 @@ const audit = readSrcJson('data/curated/dataset_audit.json');
 const hillCal = readSrcJson('data/curated/openadmet_cyp_hill_calibration.json');
 const drcOnly = readSrcJson('results/per_benchmark/openadmet__cyp_inhibition_drc_only.json');
 const cypCal = readSrcJson('results/per_benchmark/openadmet__cyp_inhibition.json');
+const cypFoldLocalHill = readSrcJson('results/per_benchmark/openadmet__cyp_inhibition_fold_local_inductive.json');
 const cypTdi = readSrcJson('results/per_benchmark/openadmet__cyp_tdi.json');
 const cypTdiMeas = readSrcJson('results/per_benchmark/openadmet__cyp_tdi_measured_only.json');
 
@@ -138,7 +139,17 @@ approxEq(hc.drcOnlyMacro.macro_r2, 0.1206, 1e-6);
 approxEq(hc.calibratedMacro.macro_r2, 0.5646, 1e-6);
 
 let totalFoldFits = 0;
+assert.equal(hc.isoforms.length, 4, 'Must embed all 4 CYP isoforms');
+const foldLocalIsoMaes = [];
 for (const iso of hc.isoforms) {
+  const srcFlIso = cypFoldLocalHill.targets[iso.target]?.models?.OpenADMET_PhysNet_Full;
+  assert.ok(srcFlIso, `Missing fold-local Hill target ${iso.target}`);
+  approxEq(iso.foldLocalTestMae, srcFlIso.test, 1e-6, `${iso.isoform} fold-local Hill MAE`);
+  if (iso.isoform === 'CYP2D6') {
+    approxEq(iso.foldLocalTestMae, 0.8192, 1e-6, 'CYP2D6 true fold-local Hill MAE must be 0.8192');
+  }
+  foldLocalIsoMaes.push(iso.foldLocalTestMae);
+
   const srcFolds = foldHill.fold_local_hill_parameters[iso.isoform];
   assert.equal(iso.folds.length, 5, `${iso.isoform} must have 5 fold-local Hill fits`);
   for (let i = 0; i < 5; i++) {
@@ -153,6 +164,18 @@ for (const iso of hc.isoforms) {
     totalFoldFits++;
   }
 }
+const meanFoldLocalIsoMae = foldLocalIsoMaes.reduce((a, b) => a + b, 0) / foldLocalIsoMaes.length;
+assert.equal(
+  Math.round(meanFoldLocalIsoMae * 10000) / 10000,
+  0.6655,
+  `Mean of 4 fold-local Hill isoform MAEs (${meanFoldLocalIsoMae}) must round to 0.6655`
+);
+approxEq(
+  cypFoldLocalHill.macro_summary.OpenADMET_PhysNet_Full.macro_mae,
+  0.6655,
+  1e-6,
+  'Fold-local Hill archive macro MAE'
+);
 assert.equal(totalFoldFits, 20, 'Must verify all 20 fold-local Hill parameter triples');
 
 approxEq(hc.tdiAblation.augmentedMacro.macro_mcc, cypTdi.macro_summary.OpenADMET_PhysNet_Full.macro_mcc, 1e-6);
@@ -164,9 +187,17 @@ assert.equal(hc.tdiAblation.putativeNegCyp2d6, hillCal.tdi_inactive_imputation.C
 assert.equal(hc.tdiAblation.putativeNegCyp3a4, hillCal.tdi_inactive_imputation.CYP3A4.n_putative_negative_imputed);
 console.log('✓ Verified CYP Hill calibration (0.9890 -> 0.6661, fold-local 0.6655), all 20 fold-local Hill fits, and CYP_TDI measured-only ablation (0.3263 -> 0.2266)');
 
-// 4. Verify exact 143 / 12 / 64 / 67 / 59 leak counts and 0/0/0 post-clean
+// 4. Verify exact 143 / 12 / 64 / 67 / 59 leak counts, 6 splits for 67 Stage-3 vs 7 splits for all 143, and 0/0/0 post-clean
 const lk = data.leakageAudit;
 assert.equal(lk.summary.totalRemovedTrainRows, 143);
+assert.equal(lk.summary.affectedSplitCount, 7, 'All 143 removed rows must span exactly 7 TDC splits');
+assert.equal(lk.summary.stage3AffectedSplitCount, 6, 'The 67 shifted-hydrogen/charge matches must span exactly 6 TDC splits');
+assert.equal(lk.affectedSplits.length, 7);
+assert.equal(
+  lk.affectedSplits.filter((sp) => sp.stage3 > 0).length,
+  6,
+  'Exactly 6 TDC splits have shifted-hydrogen/charge (Stage 3) matches (CYP1A2_Veith has 0)'
+);
 assert.equal(lk.summary.stage1Canonical, 12);
 assert.equal(lk.summary.stage2Connectivity, 64);
 assert.equal(lk.summary.stage3InchiKey14, 67);
@@ -269,7 +300,19 @@ assert.ok(
 const qsSrc = fs.readFileSync(path.join(WEB_DIR, 'src/components/QuickstartAndFooter.tsx'), 'utf8');
 assert.ok(qsSrc.includes('Copy failed'), 'QuickstartAndFooter.tsx must handle clipboard rejection with "Copy failed"');
 assert.ok(qsSrc.includes('uv venv --python 3.12 .venv-tdc'), 'QuickstartAndFooter.tsx must include exact Python 3.12 clean-venv replay');
+assert.ok(
+  qsSrc.includes('git clone https://github.com/ChimdinduDenalexOrakwue/openadmet-physics.git && cd openadmet-physics') &&
+    qsSrc.includes('openadmet-physics inspect'),
+  'QuickstartAndFooter.tsx must clone repo before running openadmet-physics inspect'
+);
 assert.ok(qsSrc.includes('ORCID 0009-0003-9851-042X'), 'Footer must include author ORCID');
+
+const leakSrc = fs.readFileSync(path.join(WEB_DIR, 'src/components/LeakAuditSection.tsx'), 'utf8');
+assert.ok(
+  !/67[^.\n]*7\s+(?:TDC\s+)?(?:splits|public\s+tests)/i.test(leakSrc) &&
+    !/stage3InchiKey14\}[^.\n]*7\s+(?:TDC\s+)?(?:splits|public\s+tests)/i.test(leakSrc),
+  'LeakAuditSection.tsx must not say the 67 shifted-hydrogen/charge matches span 7 splits (they span 6)'
+);
 
 const css = fs.readFileSync(path.join(WEB_DIR, 'src/styles.css'), 'utf8');
 const radii = [...css.matchAll(/border-radius:\s*([^;]+);/g)].map((m) => m[1].trim());

@@ -40,28 +40,28 @@ export function App() {
                 className={`nav-link${activeNav === 'leak-audit' ? ' active' : ''}`}
                 onClick={() => setActiveNav('leak-audit')}
               >
-                Leak Audit
+                Hidden Copies
               </a>
               <a
                 href="#hill-workbench"
                 className={`nav-link${activeNav === 'hill-workbench' ? ' active' : ''}`}
                 onClick={() => setActiveNav('hill-workbench')}
               >
-                Hill Curve
+                Safe Drugs Curve
               </a>
               <a
                 href="#benchmarks"
                 className={`nav-link${activeNav === 'benchmarks' ? ' active' : ''}`}
                 onClick={() => setActiveNav('benchmarks')}
               >
-                Benchmarks
+                Lab Tests
               </a>
               <a
                 href="#quickstart"
                 className={`nav-link${activeNav === 'quickstart' ? ' active' : ''}`}
                 onClick={() => setActiveNav('quickstart')}
               >
-                Quickstart
+                Run It
               </a>
             </nav>
           </div>
@@ -88,7 +88,7 @@ export function App() {
 
           <div className="mobile-header-links">
             <a href="#benchmarks" className="mobile-nav-link" onClick={() => setActiveNav('benchmarks')}>
-              Benchmarks
+              Lab Tests
             </a>
             <a href={CONCEPT_DOI_URL} target="_blank" rel="noreferrer" className="mobile-nav-link">
               Paper
@@ -112,17 +112,17 @@ export function App() {
           <div className="container">
             <div className="hero-grid">
               <div className="hero-copy-col">
-                <p className="hero-eyebrow mono">OPEN-SOURCE DRUG SAFETY &amp; ADMET BIOPHYSICS</p>
-                <h1 className="hero-title">Catch drug safety risks before wet-lab tests</h1>
+                <p className="hero-eyebrow mono">OPEN-SOURCE DRUG SAFETY AI</p>
+                <h1 className="hero-title">Spot unsafe drugs before lab tests</h1>
                 <p className="hero-subtitle">
                   <span className="desktop-only-inline">
-                    Drug-AI models often score high on paper yet miss real liver and heart risks. Hidden train-test
-                    molecule copies and missing inactive drugs skew public tests. OpenADMET-PhysNet cleans both flaws,
-                    then fuses 3D physics, quantum math, and 6 human protein docks across 29 tests and 48,261 drugs.
+                    Standard drug AI often fails in real labs. Hidden copies sneak into tests, and safe drugs go missing
+                    from training sets. We fix both flaws, then add 3D shape and human protein physics across 29 safety
+                    tests.
                   </span>
                   <span className="mobile-only-inline">
-                    Fixes 143 hidden drug leaks and biased CYP screens, then fuses 3D physics, quantum math, and protein
-                    docking across 29 tests and 48,261 drugs.
+                    Removes 143 hidden duplicate drugs, adds missing safe drugs back, and uses 3D physics across 29
+                    safety tests.
                   </span>
                 </p>
 
@@ -132,13 +132,13 @@ export function App() {
                     className="primary-btn"
                     onClick={() => setActiveNav('benchmarks')}
                   >
-                    Explore 29 endpoints ↓
+                    See all 29 lab tests ↓
                   </a>
                   <a href={CONCEPT_DOI_URL} target="_blank" rel="noreferrer" className="paper-link">
-                    Read paper (Zenodo) ↗
+                    Read paper ↗
                   </a>
                   <a href={RELEASE_URL} target="_blank" rel="noreferrer" className="paper-link mono">
-                    v0.1.0-tdc-5seed ↗
+                    v0.1.0 data ↗
                   </a>
                 </div>
               </div>
@@ -156,9 +156,9 @@ export function App() {
                 <div className="hero-why-row">
                   <InfoTooltip
                     align="right"
-                    ariaLabel="Why does early drug safety screening matter?"
-                    triggerText="Why does early ADMET screening matter?"
-                    content="In Hwang et al. (JAMA Internal Medicine, 2016), 57% of late trial failures came from weak efficacy and 17% came from safety risks. Early checks flag drugs that block liver CYP450 enzymes, clog the hERG heart channel, hurt the liver (DILI), or clear too fast."
+                    ariaLabel="Why check drug safety early?"
+                    triggerText="Why check drug safety early?"
+                    content="In Hwang et al. (JAMA Internal Medicine, 2016), 57% of late trial failures came from weak efficacy and 17% came from safety risks. Early checks spot drugs that block liver CYP450 enzymes, disturb heart rhythm (hERG), injure the liver (DILI), or clear too fast."
                   />
                 </div>
 
@@ -167,71 +167,71 @@ export function App() {
                   className="primary-btn mobile-hero-cta mobile-only-block"
                   onClick={() => setActiveNav('benchmarks')}
                 >
-                  Explore 29 endpoints ↓
+                  See all 29 lab tests ↓
                 </a>
               </div>
             </div>
 
-            {/* Crisp Architectural 4-Metric Strip with Viewport-Clamped InfoTooltips */}
+            {/* Crisp 4-Metric KPI Bar with Rich Technical Tooltips */}
             <div className="hero-metric-strip" aria-label="Headline audited metrics">
               <div className="metric-strip-cell">
                 <div className="metric-cell-top">
-                  <span className="metric-cell-val mono pine-val">−32.6% CYP Error</span>
+                  <span className="metric-cell-val mono pine-val">−32.6% Liver Enzyme Error</span>
                   <InfoTooltip
                     align="left"
-                    ariaLabel="Details on minus 32.6 percent CYP error drop"
-                    content="On OpenADMET CYP Direct Inhibition (n = 750), a Hill curve fitted on the 49.5 µM training screen (0 test overlap) cuts Macro MAE from 0.9890 to 0.6661 (−32.6%). Fold-local Hill+SVD hits 0.6655, and MA-ST-RAE drops from 0.8167 to 0.5665 (−30.6%)."
+                    ariaLabel="Technical details on minus 32.6 percent liver enzyme error"
+                    content="On OpenADMET CYP Direct Inhibition (n = 750), a 3-parameter Hill curve fitted on the 49.5 µM training screen (0 test overlap) cuts Macro MAE from 0.9890 to 0.6661 (−32.6%). Strictly fold-local Hill+SVD hits 0.6655, and MA-ST-RAE drops from 0.8167 to 0.5665 (−30.6%)."
                   />
                 </div>
-                <span className="metric-cell-sub">Macro MAE 0.9890 → 0.6661 (Hill curve)</span>
+                <span className="metric-cell-sub">Error drops 0.989 → 0.666 with safe-drug curve</span>
               </div>
 
               <div className="metric-strip-cell">
                 <div className="metric-cell-top">
-                  <span className="metric-cell-val mono pine-val">28/29 Endpoints Won</span>
+                  <span className="metric-cell-val mono pine-val">28 of 29 Lab Tests Won</span>
                   <InfoTooltip
                     align="center"
-                    ariaLabel="Details on 28 of 29 curated endpoint wins"
-                    content="Across 17 clean suites (29 tests, 5,000-bootstrap): PhysNet beats Morgan LGBM on 28/29 (18/29 Holm-116) and CheMeleon D-MPNN on 28/29 (12/29 Holm-116). It also beats MapLight GBDT on 27/29 (9/29 Holm-116) and Pure MLP on 23/29 (11/29 Holm-116)."
+                    ariaLabel="Technical details on 28 of 29 lab tests won"
+                    content="Across 17 clean suites (29 endpoints, 5,000-bootstrap): PhysNet beats Morgan LightGBM on 28/29 (18/29 Holm-116) and CheMeleon D-MPNN on 28/29 (12/29 Holm-116). It also beats MapLight GBDT on 27/29 (9/29 Holm-116) and Multi-FM ResMLP on 23/29 (11/29 Holm-116)."
                   />
                 </div>
-                <span className="metric-cell-sub">17 clean suites · 48,261 unique drugs</span>
+                <span className="metric-cell-sub">48,261 unique drugs across 17 public sets</span>
               </div>
 
               <div className="metric-strip-cell">
                 <div className="metric-cell-top">
-                  <span className="metric-cell-val mono cobalt-val">10/10 TDC 5-Seed</span>
+                  <span className="metric-cell-val mono cobalt-val">10 of 10 Public Leaderboard</span>
                   <InfoTooltip
                     align="center"
-                    ariaLabel="Details on official 5-seed PyTDC benchmark"
-                    content="Kept separate from clean 5-fold CV runs. Across 10 selected tasks out of 22 official unmodified PyTDC splits, PhysNet beats matched 5-seed MapLight GBDT on 10/10 tasks. On Clearance_Microsome_AZ (0.623 ± 0.013), we trail MapLight+GNN (0.630) and claim no lead."
+                    ariaLabel="Technical details on 10 of 10 public leaderboard tasks"
+                    content="Kept separate from clean 5-fold CV runs. Across 10 selected tasks out of 22 official unmodified PyTDC admet_group splits (5 seeds each), PhysNet beats matched 5-seed MapLight GBDT on 10/10 tasks. On Clearance_Microsome_AZ (0.623 ± 0.013), we trail MapLight+GNN (0.630) and claim no lead."
                   />
                 </div>
-                <span className="metric-cell-sub">Official unmodified PyTDC (10/22 tasks)</span>
+                <span className="metric-cell-sub">Exact unmodified TDC splits · 5 runs each</span>
               </div>
 
               <div className="metric-strip-cell">
                 <div className="metric-cell-top">
-                  <span className="metric-cell-val mono risk-val">143 Hidden Leaks Cut</span>
+                  <span className="metric-cell-val mono risk-val">143 Hidden Copies Removed</span>
                   <InfoTooltip
                     align="right"
-                    ariaLabel="Details on 143 removed hidden train leaks"
-                    content="Our 3-stage check cuts 143 leaking train rows across 7 TDC splits: 12 exact SMILES, 64 bond/stereo copies, and 67 InChIKey-14 tautomer or charge forms (59 global keys; 0/67 heavy-atom mismatches). Official test splits stay 100% untouched."
+                    ariaLabel="Technical details on 143 hidden duplicate drugs removed"
+                    content="Removes 143 leaking train rows across 7 TDC splits: 12 exact canonical SMILES, 64 3D/salt/charge connectivity copies, and 67 InChIKey-14 shifted-hydrogen or charge disguises across 6 splits (59 global unique keys; 0/67 heavy-atom mismatches). Official test splits stay 100% untouched."
                   />
                 </div>
-                <span className="metric-cell-sub">67 tautomer/charge disguises · 0 test edits</span>
+                <span className="metric-cell-sub">67 shifted-H disguises (6 tests) · 0 test edits</span>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Interactive Module 1: 3-Stage Chemical Leak & Tautomer Inspector */}
+        {/* Section 1: Catching hidden duplicate drugs */}
         <LeakAuditSection />
 
-        {/* Interactive Module 2: Hill Primary-Screen Calibration Workbench */}
+        {/* Section 2: Adding missing safe drugs back into training */}
         <HillWorkbenchSection />
 
-        {/* Interactive Module 3: Full Benchmark Explorer (3 Clean Tabs, ZERO Conflation) */}
+        {/* Section 3: How well it predicts real lab safety tests */}
         <BenchmarkExplorerSection />
 
         {/* Quickstart, Replay, Drawers & Footer */}

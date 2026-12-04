@@ -169,6 +169,7 @@ export interface OpenAdmetData {
     summary: {
       totalRemovedTrainRows: number;
       affectedSplitCount: number;
+      stage3AffectedSplitCount: number;
       stage1Canonical: number;
       stage2Connectivity: number;
       stage3InchiKey14: number;
