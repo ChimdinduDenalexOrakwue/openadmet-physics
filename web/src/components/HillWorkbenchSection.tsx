@@ -1,36 +1,16 @@
 import { useMemo, useState } from 'react';
 import rawData from '../data/openadmetData.json';
+import { clamp, computeFloorCutoffPct, evalHillCurve } from '../data/hillMath.js';
 import type { OpenAdmetData } from '../data/types.ts';
 import { InfoTooltip } from './InfoTooltip.tsx';
 
 const DATA = rawData as unknown as OpenAdmetData;
 
-const PC = DATA.hillCalibration.pC;
-const ASSAY_FLOOR = DATA.hillCalibration.assayFloorPic50;
-const INACTIVE_L2FC_CUTOFF = DATA.hillCalibration.inactiveLog2fcCutoff; // -0.15 => ~9.88% inhibition
-
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, v));
-}
-
-/**
- * Exact 3-parameter physical Hill isotherm from src/calibrate_openadmet_cyp_train.py
- * Given primary-screen % inhibition at 49.505 uM -> log2fc = log2(1 - inhPct / 100)
- */
-function evalHillCurve(inhPct: number, b: number, delta: number, slope: number, applyFloor: boolean): {
-  l2fc: number;
-  pIC50: number;
-  isFloor: boolean;
-} {
-  const fracRemaining = Math.max(0.005, 1 - inhPct / 100);
-  const l2fc = Math.log2(fracRemaining);
-  if (applyFloor && l2fc >= INACTIVE_L2FC_CUTOFF) {
-    return { l2fc, pIC50: ASSAY_FLOOR, isFloor: true };
-  }
-  const fracInh = clamp(1.0 - Math.pow(2.0, slope * (l2fc - b)), 0.004, 0.996);
-  const pIC50 = clamp(PC + Math.log10(fracInh / (1.0 - fracInh)) + delta, ASSAY_FLOOR, 7.0);
-  return { l2fc, pIC50, isFloor: pIC50 <= ASSAY_FLOOR + 1e-6 };
-}
+const HILL_CONSTANTS = {
+  pC: DATA.hillCalibration.pC,
+  assayFloorPic50: DATA.hillCalibration.assayFloorPic50,
+  inactiveLog2fcCutoff: DATA.hillCalibration.inactiveLog2fcCutoff,
+};
 
 export function HillWorkbenchSection() {
   const [selectedIso, setSelectedIso] = useState<string>('CYP2D6');
@@ -41,8 +21,13 @@ export function HillWorkbenchSection() {
   const isoData = hc.isoforms.find((i) => i.isoform === selectedIso) ?? hc.isoforms[2];
   const foldData = isoData.folds.find((f) => f.fold === selectedFold) ?? isoData.folds[0];
 
+  const floorCutoffPct = useMemo(
+    () => computeFloorCutoffPct(foldData.b, foldData.delta, foldData.slope, HILL_CONSTANTS),
+    [foldData.b, foldData.delta, foldData.slope]
+  );
+
   const liveEval = useMemo(
-    () => evalHillCurve(inhPct, foldData.b, foldData.delta, foldData.slope, true),
+    () => evalHillCurve(inhPct, foldData.b, foldData.delta, foldData.slope, true, HILL_CONSTANTS),
     [inhPct, foldData.b, foldData.delta, foldData.slope]
   );
 
@@ -61,14 +46,19 @@ export function HillWorkbenchSection() {
   const toX = (pct: number) => padL + (clamp(pct, 0, 100) / 100) * plotW;
   const toY = (pic: number) => padT + ((yMax - clamp(pic, yMin, yMax)) / (yMax - yMin)) * plotH;
 
-  const cutoffPct = (1 - Math.pow(2, INACTIVE_L2FC_CUTOFF)) * 100; // ~9.88%
+  const floorDividerX = toX(floorCutoffPct);
 
   const foldPaths = useMemo(() => {
-    const xs: number[] = [];
-    for (let p = 0; p <= 100; p += 1) xs.push(p);
     return isoData.folds.map((f) => {
+      const fCutoff = computeFloorCutoffPct(f.b, f.delta, f.slope, HILL_CONSTANTS);
+      const xs: number[] = [];
+      for (let p = 0; p <= 100; p += 1) xs.push(p);
+      if (fCutoff > 0 && fCutoff < 100) {
+        xs.push(Math.max(0, fCutoff - 1e-5), Math.min(100, fCutoff + 1e-4));
+      }
+      xs.sort((a, b) => a - b);
       const pts = xs.map((p) => {
-        const res = evalHillCurve(p, f.b, f.delta, f.slope, true);
+        const res = evalHillCurve(p, f.b, f.delta, f.slope, true, HILL_CONSTANTS);
         return `${toX(p).toFixed(1)},${toY(res.pIC50).toFixed(1)}`;
       });
       return { fold: f.fold, d: `M ${pts.join(' L ')}` };
@@ -171,7 +161,7 @@ export function HillWorkbenchSection() {
               />
               <div className="slider-scale mono">
                 <span className="pine-val bold">0% Weak Blocker</span>
-                <span>~10% cutoff</span>
+                <span>{floorCutoffPct.toFixed(1)}% floor</span>
                 <span>50% Moderate</span>
                 <span className="risk-val bold">100% Strong Blocker</span>
               </div>
@@ -184,29 +174,32 @@ export function HillWorkbenchSection() {
                 width="100%"
                 style={{ display: 'block' }}
                 role="img"
-                aria-label={`Interactive Hill calibration curve for ${isoData.isoform} fold ${selectedFold} showing the green assay-floor weak blockers zone missing from normal AI and the warm active blocker zone across 0 to 100 percent enzyme blocking`}
+                aria-label={`Interactive Hill calibration curve for ${isoData.isoform} fold ${selectedFold} showing the green assay-floor weak blockers zone (0 to ${floorCutoffPct.toFixed(1)} percent) missing from normal AI and the warm active blocker zone across 0 to 100 percent enzyme blocking`}
               >
-                {/* Assay-floor weak blockers (0% to ~9.9%) - green tint */}
+                {/* Fold-specific assay-floor weak blockers (0% to floorCutoffPct) - green tint */}
                 <rect
+                  data-zone="assay-floor"
                   x={padL}
                   y={padT}
-                  width={toX(cutoffPct) - padL}
+                  width={floorDividerX - padL}
                   height={plotH}
                   fill="#EBF6F2"
                 />
-                {/* Active blocker zone (~9.9% to 100%) - subtle warm tint */}
+                {/* Active blocker zone (floorCutoffPct to 100%) - subtle warm tint */}
                 <rect
-                  x={toX(cutoffPct)}
+                  data-zone="active-blocker"
+                  x={floorDividerX}
                   y={padT}
-                  width={W - padR - toX(cutoffPct)}
+                  width={W - padR - floorDividerX}
                   height={plotH}
                   fill="#FAF0ED"
                   fillOpacity="0.42"
                 />
                 <line
-                  x1={toX(cutoffPct)}
+                  data-role="floor-divider"
+                  x1={floorDividerX}
                   y1={padT}
-                  x2={toX(cutoffPct)}
+                  x2={floorDividerX}
                   y2={padT + plotH}
                   stroke="#16735B"
                   strokeWidth="1.2"
@@ -307,6 +300,7 @@ export function HillWorkbenchSection() {
                   strokeDasharray="2.5 2.5"
                 />
                 <rect
+                  data-role="active-dot"
                   x={activeDotX - 4.5}
                   y={activeDotY - 4.5}
                   width="9"
@@ -328,6 +322,30 @@ export function HillWorkbenchSection() {
                 >
                   Assay-floor weak blockers (missing from normal AI)
                 </text>
+
+                <g data-role="floor-cutoff-badge">
+                  <rect
+                    x={floorDividerX + 4}
+                    y={padT + 22}
+                    width="74"
+                    height="15"
+                    rx="2"
+                    fill="#FFFFFF"
+                    fillOpacity="0.95"
+                    stroke="#C4E2D7"
+                    strokeWidth="0.75"
+                  />
+                  <text
+                    x={floorDividerX + 8}
+                    y={padT + 32.5}
+                    fill="#16735B"
+                    fontSize="8.2"
+                    fontWeight="600"
+                    fontFamily="JetBrains Mono, monospace"
+                  >
+                    ≤{floorCutoffPct.toFixed(1)}% floor
+                  </text>
+                </g>
 
                 <rect x={W - padR - 182} y={padT + 2} width="178" height="16" rx="2" fill="#FFFFFF" fillOpacity="0.95" />
                 <text
@@ -355,7 +373,9 @@ export function HillWorkbenchSection() {
               <div className="sim-readout-cell">
                 <span className="mini-kpi-label mono">ASSAY ZONE</span>
                 <span className="sim-val">
-                  {liveEval.isFloor ? 'Weak blocker — 2.15 floor' : 'Active blocker — scored by curve'}
+                  {liveEval.isFloor
+                    ? `Weak blocker — 2.15 floor (≤${floorCutoffPct.toFixed(1)}%)`
+                    : `Active blocker — scored by curve (>${floorCutoffPct.toFixed(1)}%)`}
                 </span>
               </div>
               <div className="sim-readout-cell">

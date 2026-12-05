@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { computeFloorCutoffPct, evalHillCurve } from '../src/data/hillMath.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, '..');
@@ -185,7 +186,52 @@ approxEq(hc.tdiAblation.measuredOnlyMacro.macro_mcc, 0.2266, 1e-6);
 assert.equal(hc.tdiAblation.unitWeight, 1.0);
 assert.equal(hc.tdiAblation.putativeNegCyp2d6, hillCal.tdi_inactive_imputation.CYP2D6.n_putative_negative_imputed);
 assert.equal(hc.tdiAblation.putativeNegCyp3a4, hillCal.tdi_inactive_imputation.CYP3A4.n_putative_negative_imputed);
-console.log('✓ Verified CYP Hill calibration (0.9890 -> 0.6661, fold-local 0.6655), all 20 fold-local Hill fits, and CYP_TDI measured-only ablation (0.3263 -> 0.2266)');
+
+// 3b. Exhaustive 2,020-point (4 isoforms x 5 folds x 101 slider positions) Hill floor boundary check
+const hillConstants = {
+  pC: hc.pC,
+  assayFloorPic50: hc.assayFloorPic50,
+  inactiveLog2fcCutoff: hc.inactiveLog2fcCutoff,
+};
+let hillGridPoints = 0;
+for (const iso of hc.isoforms) {
+  for (const f of iso.folds) {
+    const floorCutoffPct = computeFloorCutoffPct(f.b, f.delta, f.slope, hillConstants);
+    assert.ok(
+      Number.isFinite(floorCutoffPct) && floorCutoffPct > 0 && floorCutoffPct < 100,
+      `${iso.isoform} F${f.fold} invalid floorCutoffPct=${floorCutoffPct}`
+    );
+    for (let inhPct = 0; inhPct <= 100; inhPct++) {
+      const res = evalHillCurve(inhPct, f.b, f.delta, f.slope, true, hillConstants);
+      assert.equal(
+        inhPct <= floorCutoffPct,
+        res.isFloor,
+        `Floor zone mismatch at ${iso.isoform} F${f.fold} ${inhPct}% (floorCutoffPct=${floorCutoffPct.toFixed(6)}, isFloor=${res.isFloor}, pIC50=${res.pIC50})`
+      );
+      hillGridPoints++;
+    }
+    if (iso.isoform === 'CYP1A2' && f.fold === 1) {
+      const res12 = evalHillCurve(12, f.b, f.delta, f.slope, true, hillConstants);
+      const res13 = evalHillCurve(13, f.b, f.delta, f.slope, true, hillConstants);
+      assert.ok(12 <= floorCutoffPct, `CYP1A2 F1 12% must be <= floorCutoffPct (${floorCutoffPct})`);
+      assert.equal(res12.isFloor, true, 'CYP1A2 F1 12% must be on assay floor');
+      approxEq(res12.pIC50, hc.assayFloorPic50, 1e-6, 'CYP1A2 F1 12% pIC50');
+      assert.ok(13 > floorCutoffPct, `CYP1A2 F1 13% must be > floorCutoffPct (${floorCutoffPct})`);
+      assert.equal(res13.isFloor, false, 'CYP1A2 F1 13% must be active blocker');
+    }
+  }
+}
+assert.equal(hillGridPoints, 2020, 'Must exhaustively check all 4 x 5 x 101 = 2,020 Hill slider positions');
+const hillWorkbenchSrc = fs.readFileSync(path.join(WEB_DIR, 'src/components/HillWorkbenchSection.tsx'), 'utf8');
+assert.ok(
+  hillWorkbenchSrc.includes('computeFloorCutoffPct') && hillWorkbenchSrc.includes('toX(floorCutoffPct)'),
+  'HillWorkbenchSection.tsx must compute fold-specific floorCutoffPct and position the SVG divider at toX(floorCutoffPct)'
+);
+assert.ok(
+  !hillWorkbenchSrc.includes('toX(cutoffPct)'),
+  'HillWorkbenchSection.tsx must not use static toX(cutoffPct)'
+);
+console.log('✓ Verified CYP Hill calibration (0.9890 -> 0.6661, fold-local 0.6655), all 20 fold-local Hill fits, 2,020/2,020 exact floor-boundary agreement (incl. CYP1A2 F1 12%), and CYP_TDI measured-only ablation (0.3263 -> 0.2266)');
 
 // 4. Verify exact 143 / 12 / 64 / 67 / 59 leak counts, 6 splits for 67 Stage-3 vs 7 splits for all 143, and 0/0/0 post-clean
 const lk = data.leakageAudit;
@@ -283,7 +329,7 @@ function collectFiles(dir) {
     if (entry.isDirectory()) {
       if (['node_modules', 'dist'].includes(entry.name)) continue;
       collectFiles(full);
-    } else if (/\.(ts|tsx|css|html|json)$/.test(entry.name)) {
+    } else if (/\.(js|ts|tsx|css|html|json)$/.test(entry.name)) {
       srcFiles.push(full);
     }
   }
@@ -352,5 +398,25 @@ for (const r of radii) {
   assert.ok(!r.includes('%') && Number.isFinite(px) && px <= 4, `CSS border-radius exceeds 4px: ${r}`);
 }
 
-console.log(`✓ Static hygiene audit passed across ${srcFiles.length} files (Concept DOI 24733473, 0 v1 24733474, 0 PII, max radius <= 4px)`);
+const indexHtml = fs.readFileSync(path.join(WEB_DIR, 'index.html'), 'utf8');
+const ldMatch = indexHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+assert.ok(ldMatch, 'index.html must contain an application/ld+json block');
+const ldJson = JSON.parse(ldMatch[1]);
+const ldGraph = Array.isArray(ldJson['@graph']) ? ldJson['@graph'] : [ldJson];
+const scholarlyNode = ldGraph.find((n) => n['@type'] === 'ScholarlyArticle' || (Array.isArray(n['@type']) && n['@type'].includes('ScholarlyArticle')));
+const appNode = ldGraph.find((n) => n['@type'] === 'WebApplication' || (Array.isArray(n['@type']) && n['@type'].includes('WebApplication')));
+assert.ok(scholarlyNode, 'index.html JSON-LD must include a ScholarlyArticle node');
+assert.equal(
+  scholarlyNode.license,
+  'https://creativecommons.org/licenses/by/4.0/',
+  'ScholarlyArticle.license must be CC BY 4.0 (matching live Zenodo record)'
+);
+assert.ok(appNode, 'index.html JSON-LD must include a WebApplication node');
+assert.equal(
+  appNode.license,
+  'https://opensource.org/licenses/MIT',
+  'WebApplication.license must remain MIT'
+);
+
+console.log(`✓ Static hygiene & JSON-LD audit passed across ${srcFiles.length} files (Concept DOI 24733473, 0 v1 24733474, ScholarlyArticle CC BY 4.0 / WebApplication MIT, 0 PII, max radius <= 4px)`);
 console.log('=== ALL OPENADMET-PHYSNET WEB FIDELITY & HYGIENE CHECKS PASSED ===');
