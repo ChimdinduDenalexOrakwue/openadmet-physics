@@ -1,4 +1,4 @@
-export const RESEARCH_HUB_URL = 'https://research-index-4t5.pages.dev';
+export const RESEARCH_HUB_URL = 'https://denalex-computational-science.pages.dev';
 export const GITHUB_URL = 'https://github.com/ChimdinduDenalexOrakwue/openadmet-physics';
 export const PYPI_URL = 'https://pypi.org/project/openadmet-physics/';
 export const RELEASE_URL =

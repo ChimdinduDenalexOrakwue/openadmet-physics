@@ -79,27 +79,23 @@ export function HillWorkbenchSection() {
         <div className="section-header-row">
           <div className="section-heading-stack">
             <h2 className="section-title">
-              2. Adding weak blockers back into training{' '}
+              2. Hill primary-screen calibration{' '}
               <InfoTooltip
                 ariaLabel="Technical details on Hill primary-screen calibration"
                 content="Full 8-point dose-response curves ran mostly on active blockers, leaving out weak or inactive compounds (CYP2D6 train median pIC50 is 4.73 vs. 2.31 in test). Using only the 49.5 µM primary training screen (4,376 compounds, 0/0/0 test overlap), a 3-parameter Hill isotherm fitted inside each training fold restores assay-floor weak blockers with lower uncertainty weight (std = 0.55, w ≈ 0.29)."
               />
             </h2>
-            <p className="section-intro">
-              Labs usually run full curves only on active blockers. Without weak blockers in training, AI over-predicts
-              enzyme blocking. Slide below to see how our curve turns quick one-dose screens into blocking scores.
-            </p>
           </div>
-          <span className="plate-meta mono">4,376 quick-screen drugs · 0 test overlap</span>
+          <span className="plate-meta mono">4,376 compounds · 0 test overlap</span>
         </div>
 
         <div className="hill-grid">
-          {/* Left Plate: Interactive Weak-Blocker Curve Simulator */}
+          {/* Left Plate: Interactive Hill Simulator */}
           <div className="plate hill-sim-plate">
             <div className="hill-controls-top">
               <div className="control-cluster">
-                <span className="control-label mono">LIVER ENZYME</span>
-                <div className="mini-tab-row" role="tablist" aria-label="Select liver enzyme">
+                <span className="control-label mono">ISOFORM</span>
+                <div className="mini-tab-row" role="tablist" aria-label="Select CYP isoform">
                   {hc.isoforms.map((item) => (
                     <button
                       key={item.isoform}
@@ -116,11 +112,11 @@ export function HillWorkbenchSection() {
               </div>
 
               <div className="control-cluster">
-                <span className="control-label mono">FOLD FIT</span>
+                <span className="control-label mono">FOLD</span>
                 <InfoTooltip
                   align="right"
-                  ariaLabel="What are the 5 fold fits?"
-                  content="To prevent any data peeking, we fit a separate 3-parameter Hill curve (b, δ, slope) inside each of the 5 training folds using only overlapping dose-response rows (20 fits total across 4 CYP enzymes)."
+                  ariaLabel="Fold-local Hill fits"
+                  content="A separate 3-parameter Hill curve (b, δ, slope) is fitted inside each of the 5 training folds using only overlapping DRC rows (20 fits across 4 CYP isoforms)."
                 />
                 <div className="mini-tab-row" role="tablist" aria-label="Select training fold fit">
                   {isoData.folds.map((f) => (
@@ -139,11 +135,11 @@ export function HillWorkbenchSection() {
               </div>
             </div>
 
-            {/* Plain-English Interactive Slider */}
+            {/* Interactive Slider */}
             <div className="hill-slider-box">
               <div className="slider-head">
                 <label htmlFor="hill-inh-slider" className="slider-label">
-                  Quick lab test: how strongly did this drug block the liver enzyme?
+                  Primary screen (% inhibition)
                 </label>
                 <span className={`tag-badge ${liveEval.isFloor ? 'tag-pine' : 'tag-vermilion'} mono`}>
                   {inhPct}% · {liveEval.isFloor ? 'Weak Blocker (Floor)' : 'Active Blocker'}
@@ -160,10 +156,10 @@ export function HillWorkbenchSection() {
                 className="sq-slider pine-slider"
               />
               <div className="slider-scale mono">
-                <span className="pine-val bold">0% Weak Blocker</span>
+                <span className="pine-val bold">0%</span>
                 <span>{floorCutoffPct.toFixed(1)}% floor</span>
-                <span>50% Moderate</span>
-                <span className="risk-val bold">100% Strong Blocker</span>
+                <span>50%</span>
+                <span className="risk-val bold">100%</span>
               </div>
             </div>
 
@@ -174,7 +170,7 @@ export function HillWorkbenchSection() {
                 width="100%"
                 style={{ display: 'block' }}
                 role="img"
-                aria-label={`Interactive Hill calibration curve for ${isoData.isoform} fold ${selectedFold} showing the green assay-floor weak blockers zone (0 to ${floorCutoffPct.toFixed(1)} percent) missing from normal AI and the warm active blocker zone across 0 to 100 percent enzyme blocking`}
+                aria-label={`Interactive Hill calibration curve for ${isoData.isoform} fold ${selectedFold} showing the Weak Blocker (Floor) zone (0 to ${floorCutoffPct.toFixed(1)} percent) and Active Blocker zone across 0 to 100 percent inhibition`}
               >
                 {/* Fold-specific assay-floor weak blockers (0% to floorCutoffPct) - green tint */}
                 <rect
@@ -252,7 +248,7 @@ export function HillWorkbenchSection() {
                       fontSize="9.5"
                       fontFamily="JetBrains Mono, monospace"
                     >
-                      {pct === 0 ? '0% Weak' : pct === 100 ? '100% Blocker' : `${pct}%`}
+                      {pct}%
                     </text>
                   </g>
                 ))}
@@ -310,8 +306,8 @@ export function HillWorkbenchSection() {
                   strokeWidth="1.5"
                 />
 
-                {/* Zone Header Badges with opaque backdrop */}
-                <rect x={padL + 3} y={padT + 2} width="268" height="16" rx="2" fill="#FFFFFF" fillOpacity="0.95" />
+                {/* Zone Header Badges */}
+                <rect x={padL + 3} y={padT + 2} width="124" height="16" rx="2" fill="#FFFFFF" fillOpacity="0.95" />
                 <text
                   x={padL + 8}
                   y={padT + 13}
@@ -320,14 +316,14 @@ export function HillWorkbenchSection() {
                   fontWeight="700"
                   fontFamily="IBM Plex Sans, sans-serif"
                 >
-                  Assay-floor weak blockers (missing from normal AI)
+                  Weak Blocker (Floor)
                 </text>
 
                 <g data-role="floor-cutoff-badge">
                   <rect
                     x={floorDividerX + 4}
                     y={padT + 22}
-                    width="74"
+                    width="52"
                     height="15"
                     rx="2"
                     fill="#FFFFFF"
@@ -343,11 +339,11 @@ export function HillWorkbenchSection() {
                     fontWeight="600"
                     fontFamily="JetBrains Mono, monospace"
                   >
-                    ≤{floorCutoffPct.toFixed(1)}% floor
+                    ≤{floorCutoffPct.toFixed(1)}%
                   </text>
                 </g>
 
-                <rect x={W - padR - 182} y={padT + 2} width="178" height="16" rx="2" fill="#FFFFFF" fillOpacity="0.95" />
+                <rect x={W - padR - 116} y={padT + 2} width="112" height="16" rx="2" fill="#FFFFFF" fillOpacity="0.95" />
                 <text
                   x={W - padR - 8}
                   y={padT + 13}
@@ -357,7 +353,7 @@ export function HillWorkbenchSection() {
                   fontWeight="700"
                   fontFamily="IBM Plex Sans, sans-serif"
                 >
-                  Active Blocker · {isoData.isoform} (Fold {selectedFold})
+                  {isoData.isoform} · Fold {selectedFold}
                 </text>
               </svg>
             </div>
@@ -365,60 +361,59 @@ export function HillWorkbenchSection() {
             {/* Clean 3-Cell Live Output Strip */}
             <div className="sim-readout-grid sim-readout-3">
               <div className="sim-readout-cell">
-                <span className="mini-kpi-label mono">BLOCKING SCORE (pIC50)</span>
+                <span className="mini-kpi-label mono">pIC50</span>
                 <span className={`sim-big mono ${liveEval.isFloor ? 'pine-val' : 'risk-val'}`}>
                   {liveEval.pIC50.toFixed(2)}
                 </span>
               </div>
               <div className="sim-readout-cell">
-                <span className="mini-kpi-label mono">ASSAY ZONE</span>
-                <span className="sim-val">
+                <span className="mini-kpi-label mono">REGIME</span>
+                <span className="sim-val mono">
                   {liveEval.isFloor
-                    ? `Weak blocker — 2.15 floor (≤${floorCutoffPct.toFixed(1)}%)`
-                    : `Active blocker — scored by curve (>${floorCutoffPct.toFixed(1)}%)`}
+                    ? `Floor 2.15 (≤${floorCutoffPct.toFixed(1)}%)`
+                    : `Hill (>${floorCutoffPct.toFixed(1)}%)`}
                 </span>
               </div>
               <div className="sim-readout-cell">
                 <div className="mini-kpi-head-row">
-                  <span className="mini-kpi-label mono">CONFIDENCE WEIGHT</span>
+                  <span className="mini-kpi-label mono">WEIGHT</span>
                   <InfoTooltip
                     align="right"
                     ariaLabel="Hill curve fit parameters and sample weight"
                     content={`Quick-screen estimates get lower training weight (std = ${hc.imputedStd}, w ≈ 0.29) than full lab curves. Fold ${selectedFold} params: b = ${foldData.b.toFixed(3)}, δ = ${foldData.delta.toFixed(3)}, slope = ${foldData.slope.toFixed(2)}, fit MAE = ${foldData.trainFoldFitMae.toFixed(4)} on ${foldData.nFitDrc.toLocaleString()} drugs (log2FC = ${liveEval.l2fc.toFixed(2)}).`}
                   />
                 </div>
-                <span className="sim-val">Down-weighted quick screen</span>
+                <span className="sim-val mono">w ≈ 0.29</span>
               </div>
             </div>
 
             <div className="plate-foot-note mono">
-              Restored {isoData.nSingleConcImputed.toLocaleString()} weak blockers ({isoData.nDrcBefore.toLocaleString()} →{' '}
-              {isoData.nTotalAfter.toLocaleString()} total) · Fold {selectedFold}: b={foldData.b.toFixed(3)}, δ=
+              +{isoData.nSingleConcImputed.toLocaleString()} imputed · b={foldData.b.toFixed(3)}, δ=
               {foldData.delta.toFixed(3)}, s={foldData.slope.toFixed(2)}
             </div>
           </div>
 
-          {/* Right Column: Visual Before/After Bar + 4-Enzyme Table + Honest Delayed-Blocking Note */}
+          {/* Right Column: Before/After Bar + 4-Enzyme Table + Compact CYP_TDI Strip */}
           <div className="hill-right-stack">
             <div className="plate hill-impact-plate">
               <div className="plate-head-row">
                 <div className="plate-title-with-tip">
-                  <h3 className="plate-title">Error drops by one-third (750 test drugs)</h3>
+                  <h3 className="plate-title">CYP Direct Inhibition (n = 750)</h3>
                   <InfoTooltip
                     align="right"
                     ariaLabel="Exact Hill calibration macro metrics before and after"
                     content={`Same 5-pillar model trained on DRC-only rows vs. Hill-calibrated rows: Macro MAE ${hc.drcOnlyMacro.macro_mae.toFixed(4)} → ${hc.calibratedMacro.macro_mae.toFixed(4)} (−32.6%), MA-ST-RAE ${hc.drcOnlyMacro.macro_st_rae.toFixed(4)} → ${hc.calibratedMacro.macro_st_rae.toFixed(4)} (−30.6%), Macro Spearman ρ ${hc.drcOnlyMacro.macro_spearman.toFixed(4)} → ${hc.calibratedMacro.macro_spearman.toFixed(4)}, Macro R² ${hc.drcOnlyMacro.macro_r2.toFixed(4)} → ${hc.calibratedMacro.macro_r2.toFixed(4)}. Strictly fold-local Hill + SVD hits Macro MAE ${hc.foldLocalMacro.macro_mae.toFixed(4)}, MA-ST-RAE ${hc.foldLocalMacro.macro_st_rae.toFixed(4)}, ρ ${hc.foldLocalMacro.macro_spearman.toFixed(4)}, R² ${hc.foldLocalMacro.macro_r2.toFixed(4)}.`}
                   />
                 </div>
-                <span className="tag-badge tag-pine">−32.6% error</span>
+                <span className="tag-badge tag-pine mono">−32.6% MAE</span>
               </div>
 
-              {/* Clear Visual Before / After Comparison Bars */}
+              {/* Before / After Bars */}
               <div className="before-after-bars">
                 <div className="ba-bar-row">
                   <div className="ba-bar-head">
-                    <span className="ba-label">Before (active blockers only)</span>
-                    <span className="mono risk-val bold">{hc.drcOnlyMacro.macro_mae.toFixed(3)} error</span>
+                    <span className="ba-label">DRC only</span>
+                    <span className="mono risk-val bold">{hc.drcOnlyMacro.macro_mae.toFixed(3)}</span>
                   </div>
                   <div className="ba-track">
                     <div className="ba-fill ba-fill-before" style={{ width: `${beforeBarPct}%` }} />
@@ -427,8 +422,8 @@ export function HillWorkbenchSection() {
 
                 <div className="ba-bar-row">
                   <div className="ba-bar-head">
-                    <span className="ba-label bold-ink">After (weak blockers added)</span>
-                    <span className="mono pine-val bold">{hc.calibratedMacro.macro_mae.toFixed(3)} error (−32.6%)</span>
+                    <span className="ba-label bold-ink">Hill calibrated</span>
+                    <span className="mono pine-val bold">{hc.calibratedMacro.macro_mae.toFixed(3)}</span>
                   </div>
                   <div className="ba-track">
                     <div className="ba-fill ba-fill-after" style={{ width: `${afterBarPct}%` }} />
@@ -437,8 +432,8 @@ export function HillWorkbenchSection() {
 
                 <div className="ba-bar-row">
                   <div className="ba-bar-head">
-                    <span className="ba-label">Strict fold-local curve refit</span>
-                    <span className="mono cobalt-val bold">{hc.foldLocalMacro.macro_mae.toFixed(4)} average</span>
+                    <span className="ba-label">Fold-local Hill</span>
+                    <span className="mono cobalt-val bold">{hc.foldLocalMacro.macro_mae.toFixed(4)}</span>
                   </div>
                   <div className="ba-track">
                     <div className="ba-fill ba-fill-fold" style={{ width: `${foldLocalBarPct}%` }} />
@@ -446,15 +441,15 @@ export function HillWorkbenchSection() {
                 </div>
               </div>
 
-              {/* Exact 4 Liver-Enzyme Table (True Fold-Local Hill Refit Scores) */}
+              {/* Exact 4-Isoform Table */}
               <div className="table-scroll">
                 <table className="editorial-table compact-hill-table">
                   <thead>
                     <tr>
-                      <th>Liver Enzyme</th>
-                      <th className="num">Before</th>
-                      <th className="num">With Curve</th>
-                      <th className="num">Strict Fold-Local</th>
+                      <th>Isoform</th>
+                      <th className="num">DRC</th>
+                      <th className="num">Hill</th>
+                      <th className="num">Fold-local</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -474,7 +469,7 @@ export function HillWorkbenchSection() {
                   </tbody>
                   <tfoot>
                     <tr>
-                      <td className="bold-ink">4-Enzyme Average</td>
+                      <td className="bold-ink">Macro MAE</td>
                       <td className="num mono muted-num">{hc.drcOnlyMacro.macro_mae.toFixed(4)}</td>
                       <td className="num mono pine-val bold">{hc.calibratedMacro.macro_mae.toFixed(4)}</td>
                       <td className="num mono cobalt-val bold">{hc.foldLocalMacro.macro_mae.toFixed(4)}</td>
@@ -484,43 +479,20 @@ export function HillWorkbenchSection() {
               </div>
             </div>
 
-            {/* Concise Honest Check on Delayed Blocking (CYP_TDI) */}
-            <div className="plate tdi-callout-plate">
-              <div className="plate-head-row">
-                <div className="plate-title-with-tip">
-                  <h3 className="plate-title">Honest check: delayed liver blocking (CYP_TDI)</h3>
-                  <InfoTooltip
-                    align="right"
-                    ariaLabel="Technical details on CYP_TDI measured-only ablation"
-                    content={`In CYP_TDI, ${hc.tdiAblation.putativeNegCyp2d6.toLocaleString()} CYP2D6 and ${hc.tdiAblation.putativeNegCyp3a4} CYP3A4 unmeasured non-inhibitors receive label 0 at unit weight w_i = 1.0 (no uncertainty downweight). Removing them drops PhysNet Full MA-MCC from ${hc.tdiAblation.augmentedMacro.macro_mcc.toFixed(4)} (AUROC ${hc.tdiAblation.augmentedMacro.macro_auroc.toFixed(4)}) to ${hc.tdiAblation.measuredOnlyMacro.macro_mcc.toFixed(4)} (below Morgan LGBM ${hc.tdiAblation.measuredOnlyMorganMacro.macro_mcc.toFixed(4)}). CYP2D6_is_TDI ΔMCC = +${hc.tdiAblation.cyp2d6DeltaMcc.toFixed(4)} (p = ${hc.tdiAblation.cyp2d6P.toFixed(4)}); CYP3A4_is_TDI ΔMCC = +${hc.tdiAblation.cyp3a4DeltaMcc.toFixed(4)} (p = ${hc.tdiAblation.cyp3a4P.toFixed(4)}).`}
-                  />
-                </div>
-                <span className="tag-badge tag-vermilion">Honest Limit</span>
-              </div>
-
-              <p className="tdi-copy">
-                For delayed blocking (<span className="mono">CYP_TDI</span>), adding unmeasured primary-screen
-                non-binders as negatives drives most of the gain. Without those added negatives, accuracy drops below
-                our tree baseline.
-              </p>
-
-              <div className="tdi-compare-strip">
-                <div>
-                  <span className="mini-kpi-label mono">WITH ADDED NEGATIVES</span>
-                  <div className="mono bold-ink">
-                    Score {hc.tdiAblation.augmentedMacro.macro_mcc.toFixed(4)}
-                  </div>
-                </div>
-                <div className="tdi-arrow mono">→</div>
-                <div>
-                  <span className="mini-kpi-label mono">MEASURED DRUGS ONLY</span>
-                  <div className="mono risk-val bold">
-                    Score {hc.tdiAblation.measuredOnlyMacro.macro_mcc.toFixed(4)}
-                  </div>
-                  <div className="mono muted-num tdi-sub">
-                    Morgan baseline: {hc.tdiAblation.measuredOnlyMorganMacro.macro_mcc.toFixed(4)}
-                  </div>
-                </div>
+            {/* Compact Neutral CYP_TDI Ablation Strip */}
+            <div className="plate tdi-compact-plate">
+              <div className="plate-title-with-tip">
+                <span className="mono bold-ink">CYP_TDI</span>
+                <span className="tdi-compact-nums mono">
+                  MCC {hc.tdiAblation.augmentedMacro.macro_mcc.toFixed(4)} →{' '}
+                  <strong className="risk-val">{hc.tdiAblation.measuredOnlyMacro.macro_mcc.toFixed(4)}</strong>{' '}
+                  measured-only (Morgan {hc.tdiAblation.measuredOnlyMorganMacro.macro_mcc.toFixed(4)})
+                </span>
+                <InfoTooltip
+                  align="right"
+                  ariaLabel="Technical details on CYP_TDI measured-only ablation"
+                  content={`In CYP_TDI, ${hc.tdiAblation.putativeNegCyp2d6.toLocaleString()} CYP2D6 and ${hc.tdiAblation.putativeNegCyp3a4} CYP3A4 unmeasured non-inhibitors receive label 0 at unit weight w_i = 1.0 (no uncertainty downweight). Removing them drops PhysNet Full MA-MCC from ${hc.tdiAblation.augmentedMacro.macro_mcc.toFixed(4)} (AUROC ${hc.tdiAblation.augmentedMacro.macro_auroc.toFixed(4)}) to ${hc.tdiAblation.measuredOnlyMacro.macro_mcc.toFixed(4)} (below Morgan LGBM ${hc.tdiAblation.measuredOnlyMorganMacro.macro_mcc.toFixed(4)}). CYP2D6_is_TDI ΔMCC = +${hc.tdiAblation.cyp2d6DeltaMcc.toFixed(4)} (p = ${hc.tdiAblation.cyp2d6P.toFixed(4)}); CYP3A4_is_TDI ΔMCC = +${hc.tdiAblation.cyp3a4DeltaMcc.toFixed(4)} (p = ${hc.tdiAblation.cyp3a4P.toFixed(4)}).`}
+                />
               </div>
             </div>
           </div>

@@ -1352,6 +1352,15 @@ select {
   background: #FFFDFC;
 }
 
+.tdi-compact-plate {
+  padding: 10px 14px;
+}
+
+.tdi-compact-nums {
+  font-size: 11.8px;
+  color: var(--color-ink-secondary);
+}
+
 .tdi-copy {
   margin: 4px 0 10px 0;
   font-size: 13px;
@@ -1700,6 +1709,20 @@ select {
 }
 
 /* Tab 2: Official 5-Seed PyTDC */
+.tdc-compact-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+}
+
 .protocol-banner {
   background: var(--color-bg-surface);
   border: 1px solid var(--color-cobalt-border);
@@ -1999,7 +2022,9 @@ select {
 .terminal-chrome-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
 }
 
 .terminal-dots {
@@ -2019,15 +2044,18 @@ select {
   font-size: 11px;
   color: #9DA7B8;
   letter-spacing: 0.03em;
+  white-space: nowrap;
 }
 
 .terminal-switcher {
   display: inline-flex;
+  flex-wrap: wrap;
   background: var(--color-bg-switch-track);
   border: 1px solid var(--color-border-switch);
   border-radius: var(--radius-ctrl);
   padding: 2px;
   gap: 2px;
+  max-width: 100%;
 }
 
 .terminal-switch-tab {
@@ -2038,6 +2066,7 @@ select {
   padding: 3px 9px;
   border-radius: var(--radius-sm);
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .terminal-switch-tab.active {

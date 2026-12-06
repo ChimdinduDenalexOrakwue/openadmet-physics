@@ -119,165 +119,117 @@ export function SearchIcon() {
 export function HeroAdmetSvgDesktop() {
   return (
     <svg
-      viewBox="0 0 628 248"
+      viewBox="0 0 628 228"
       width="100%"
       style={{ display: 'block' }}
       role="img"
-      aria-label="Two-step visual story: why standard drug AI gets fooled by 143 hidden duplicate drugs and missing weak blockers, versus how OpenADMET-PhysNet removes all 143 duplicates and adds weak blockers back with a Hill curve and 3D physics to cut liver-enzyme error by 32.6 percent"
+      aria-label="Schematic comparing raw splits with 143 leaks and DRC-only CYP MAE 0.989 against OpenADMET-PhysNet with 0 test edits, Hill calibration, and CYP MAE 0.666"
     >
-      {/* Left Panel: Why Standard Drug AI Gets Fooled */}
-      <rect x="0.5" y="0.5" width="308" height="247" rx="3" fill="#FAF0ED" stroke="#E9CFC7" />
-      <text
-        x="16"
-        y="22"
-        fill="#C84B31"
-        fontSize="9"
-        fontWeight="600"
-        letterSpacing="0.06em"
-        fontFamily="JetBrains Mono, monospace"
-      >
-        THE PROBLEM
-      </text>
-      <text x="16" y="40" fill="#14181F" fontSize="13" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
-        Why standard drug AI gets fooled
+      {/* Left Panel: Raw Splits */}
+      <rect x="0.5" y="0.5" width="306" height="227" rx="3" fill="#FAF0ED" stroke="#E9CFC7" />
+      <text x="16" y="24" fill="#A63923" fontSize="11.5" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
+        Raw splits
       </text>
 
-      {/* Step 1: Hidden Duplicate Drugs */}
-      <rect x="16" y="51" width="276" height="68" rx="2" fill="#FFFFFF" stroke="#E6C7BE" strokeWidth="1.1" />
-      <text x="26" y="66" fill="#A63923" fontSize="8.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-        1. HIDDEN DUPLICATE DRUGS
-      </text>
-      {/* Study drug ring */}
-      <polygon points="44,77 55,83.5 55,96.5 44,103 33,96.5 33,83.5" fill="#FAF0ED" stroke="#C84B31" strokeWidth="1.25" />
-      <text x="44" y="93" textAnchor="middle" fill="#A63923" fontSize="7.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+      {/* Panel 1a: Tautomer leak */}
+      <rect x="16" y="36" width="274" height="68" rx="2" fill="#FFFFFF" stroke="#E6C7BE" strokeWidth="1.1" />
+      <polygon points="44,58 55,64.5 55,77.5 44,84 33,77.5 33,64.5" fill="#FAF0ED" stroke="#C84B31" strokeWidth="1.25" />
+      <text x="44" y="74" textAnchor="middle" fill="#A63923" fontSize="7.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">
         O–H
       </text>
-      <text x="44" y="113" textAnchor="middle" fill="#646E7D" fontSize="7" fontFamily="IBM Plex Sans, sans-serif">
-        Study
+      <text x="44" y="95" textAnchor="middle" fill="#646E7D" fontSize="7.2" fontFamily="IBM Plex Sans, sans-serif">
+        Train
       </text>
-      {/* Hop arrow */}
-      <path d="M60 88 Q74 75 88 88" fill="none" stroke="#C84B31" strokeWidth="1.3" strokeDasharray="2.5 2" />
-      <text x="74" y="77" textAnchor="middle" fill="#A63923" fontSize="7.2" fontWeight="600" fontFamily="JetBrains Mono, monospace">
-        same
-      </text>
-      {/* Test drug ring */}
-      <polygon points="104,77 115,83.5 115,96.5 104,103 93,96.5 93,83.5" fill="#EEF3FC" stroke="#2457C5" strokeWidth="1.25" />
-      <text x="104" y="93" textAnchor="middle" fill="#2457C5" fontSize="7.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+      <path d="M60 69 Q75 56 90 69" fill="none" stroke="#C84B31" strokeWidth="1.3" strokeDasharray="2.5 2" />
+      <polygon points="106,58 117,64.5 117,77.5 106,84 95,77.5 95,64.5" fill="#EEF3FC" stroke="#2457C5" strokeWidth="1.25" />
+      <text x="106" y="74" textAnchor="middle" fill="#2457C5" fontSize="7.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">
         N–H
       </text>
-      <text x="104" y="113" textAnchor="middle" fill="#646E7D" fontSize="7" fontFamily="IBM Plex Sans, sans-serif">
+      <text x="106" y="95" textAnchor="middle" fill="#646E7D" fontSize="7.2" fontFamily="IBM Plex Sans, sans-serif">
         Test
       </text>
-      {/* Plain summary box */}
-      <rect x="130" y="74" width="152" height="36" rx="2" fill="#FAF0ED" stroke="#E9CFC7" />
-      <text x="206" y="89" textAnchor="middle" fill="#A63923" fontSize="8.8" fontWeight="700" fontFamily="IBM Plex Sans, sans-serif">
-        143 hidden copies
+      <rect x="134" y="52" width="144" height="36" rx="2" fill="#FAF0ED" stroke="#E9CFC7" />
+      <text x="206" y="68" textAnchor="middle" fill="#A63923" fontSize="9.2" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        143 leaks
       </text>
-      <text x="206" y="102" textAnchor="middle" fill="#646E7D" fontSize="7.6" fontFamily="IBM Plex Sans, sans-serif">
-        Same drug, different spelling
-      </text>
-
-      {/* Step 2: Missing Weak Blockers */}
-      <rect x="16" y="146" width="276" height="68" rx="2" fill="#FFFFFF" stroke="#E6C7BE" strokeWidth="1.1" />
-      <text x="26" y="161" fill="#A63923" fontSize="8.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-        2. MISSING WEAK BLOCKERS
-      </text>
-      {/* Mini chart: missing weak vs active only */}
-      <line x1="26" y1="199" x2="152" y2="199" stroke="#C7C4B8" strokeWidth="1" />
-      <rect x="30" y="174" width="14" height="25" fill="#ECEAE2" stroke="#C7C4B8" strokeDasharray="2 1.5" />
-      <rect x="48" y="182" width="14" height="17" fill="#ECEAE2" stroke="#C7C4B8" strokeDasharray="2 1.5" />
-      <rect x="66" y="189" width="14" height="10" fill="#ECEAE2" stroke="#C7C4B8" strokeDasharray="2 1.5" />
-      <rect x="92" y="183" width="14" height="16" fill="#C84B31" fillOpacity="0.85" />
-      <rect x="110" y="170" width="14" height="29" fill="#C84B31" />
-      <rect x="128" y="179" width="14" height="20" fill="#C84B31" fillOpacity="0.85" />
-      <text x="55" y="209" textAnchor="middle" fill="#646E7D" fontSize="7.2" fontFamily="IBM Plex Sans, sans-serif">
-        Weak (missing)
-      </text>
-      <text x="117" y="209" textAnchor="middle" fill="#A63923" fontSize="7.2" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
-        Active only
-      </text>
-      <text x="162" y="182" fill="#14181F" fontSize="8.4" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
-        Skewed training
-      </text>
-      <text x="162" y="195" fill="#646E7D" fontSize="7.6" fontFamily="IBM Plex Sans, sans-serif">
-        Full lab curves run
-      </text>
-      <text x="162" y="205" fill="#646E7D" fontSize="7.6" fontFamily="IBM Plex Sans, sans-serif">
-        mostly on active hits
+      <text x="206" y="81" textAnchor="middle" fill="#646E7D" fontSize="7.8" fontFamily="IBM Plex Sans, sans-serif">
+        67 shifted-H
       </text>
 
-      <text x="16" y="234" fill="#A63923" fontSize="9.2" fontWeight="600" fontFamily="JetBrains Mono, monospace">
-        Result: high liver-enzyme error (0.989)
+      {/* Panel 1b: Active-only DRC bias */}
+      <rect x="16" y="118" width="274" height="68" rx="2" fill="#FFFFFF" stroke="#E6C7BE" strokeWidth="1.1" />
+      <line x1="28" y1="168" x2="154" y2="168" stroke="#C7C4B8" strokeWidth="1" />
+      <rect x="32" y="142" width="14" height="26" fill="#ECEAE2" stroke="#C7C4B8" strokeDasharray="2 1.5" />
+      <rect x="50" y="150" width="14" height="18" fill="#ECEAE2" stroke="#C7C4B8" strokeDasharray="2 1.5" />
+      <rect x="68" y="158" width="14" height="10" fill="#ECEAE2" stroke="#C7C4B8" strokeDasharray="2 1.5" />
+      <rect x="94" y="152" width="14" height="16" fill="#C84B31" fillOpacity="0.85" />
+      <rect x="112" y="138" width="14" height="30" fill="#C84B31" />
+      <rect x="130" y="147" width="14" height="21" fill="#C84B31" fillOpacity="0.85" />
+      <text x="57" y="179" textAnchor="middle" fill="#646E7D" fontSize="7.4" fontFamily="IBM Plex Sans, sans-serif">
+        Weak
+      </text>
+      <text x="119" y="179" textAnchor="middle" fill="#A63923" fontSize="7.4" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
+        Active
+      </text>
+      <text x="168" y="151" fill="#14181F" fontSize="8.8" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
+        DRC-only
+      </text>
+      <text x="168" y="165" fill="#646E7D" fontSize="8" fontFamily="IBM Plex Sans, sans-serif">
+        Weak floor missing
       </text>
 
-      {/* Right Panel: What OpenADMET-PhysNet Fixes */}
-      <rect x="319.5" y="0.5" width="308" height="247" rx="3" fill="#EBF6F2" stroke="#C7E4D9" />
-      <text
-        x="336"
-        y="22"
-        fill="#16735B"
-        fontSize="9"
-        fontWeight="600"
-        letterSpacing="0.06em"
-        fontFamily="JetBrains Mono, monospace"
-      >
-        OUR FIX
-      </text>
-      <text x="336" y="40" fill="#14181F" fontSize="13" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
-        What OpenADMET-PhysNet fixes
+      <text x="16" y="211" fill="#A63923" fontSize="9.5" fontWeight="600" fontFamily="JetBrains Mono, monospace">
+        CYP MAE 0.989
       </text>
 
-      {/* Fix 1: Clean study sets */}
-      <rect x="336" y="51" width="276" height="68" rx="2" fill="#FFFFFF" stroke="#B7DDD0" strokeWidth="1.1" />
-      <text x="346" y="66" fill="#16735B" fontSize="8.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-        1. REMOVE ALL 143 HIDDEN COPIES
-      </text>
-      {/* Shield / check icon */}
-      <rect x="346" y="75" width="34" height="34" rx="2" fill="#EBF6F2" stroke="#B7DDD0" />
-      <path d="M356 92.5 L361 97.5 L371 86" fill="none" stroke="#16735B" strokeWidth="2.2" strokeLinecap="square" />
-      <text x="392" y="89" fill="#14181F" fontSize="9.5" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
-        Cleaned before training
-      </text>
-      <text x="392" y="103" fill="#47505E" fontSize="8" fontFamily="IBM Plex Sans, sans-serif">
-        Matches core atom links · 0 test drugs edited
+      {/* Right Panel: PhysNet */}
+      <rect x="321.5" y="0.5" width="306" height="227" rx="3" fill="#EBF6F2" stroke="#C7E4D9" />
+      <text x="338" y="24" fill="#16735B" fontSize="11.5" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
+        OpenADMET-PhysNet
       </text>
 
-      {/* Fix 2: Hill curve + 3D physics */}
-      <rect x="336" y="146" width="276" height="68" rx="2" fill="#FFFFFF" stroke="#B7DDD0" strokeWidth="1.1" />
-      <text x="346" y="161" fill="#16735B" fontSize="8.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-        2. HILL CURVE + 3D PHYSICS
+      {/* Panel 2a: InChIKey-14 clean */}
+      <rect x="338" y="36" width="274" height="68" rx="2" fill="#FFFFFF" stroke="#B7DDD0" strokeWidth="1.1" />
+      <rect x="350" y="53" width="34" height="34" rx="2" fill="#EBF6F2" stroke="#B7DDD0" />
+      <path d="M360 70.5 L365 75.5 L375 64" fill="none" stroke="#16735B" strokeWidth="2.2" strokeLinecap="square" />
+      <text x="398" y="67" fill="#14181F" fontSize="9.6" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
+        InChIKey-14 clean
       </text>
-      {/* Mini Hill curve with assay-floor weak blockers */}
-      <rect x="348" y="170" width="28" height="33" fill="#EBF6F2" />
-      <line x1="348" y1="203" x2="452" y2="203" stroke="#C7C4B8" strokeWidth="1" />
-      <line x1="348" y1="170" x2="348" y2="203" stroke="#C7C4B8" strokeWidth="1" />
+      <text x="398" y="81" fill="#47505E" fontSize="8.2" fontFamily="JetBrains Mono, monospace">
+        0 test edits
+      </text>
+
+      {/* Panel 2b: Hill curve + 3D physics */}
+      <rect x="338" y="118" width="274" height="68" rx="2" fill="#FFFFFF" stroke="#B7DDD0" strokeWidth="1.1" />
+      <rect x="350" y="135" width="28" height="34" fill="#EBF6F2" />
+      <line x1="350" y1="169" x2="454" y2="169" stroke="#C7C4B8" strokeWidth="1" />
+      <line x1="350" y1="135" x2="350" y2="169" stroke="#C7C4B8" strokeWidth="1" />
       <path
-        d="M349 200 L374 200 C392 200, 405 186, 422 178 C436 173, 444 172, 450 172"
+        d="M351 166 L376 166 C394 166, 407 152, 424 144 C438 139, 446 138, 452 138"
         stroke="#16735B"
         strokeWidth="2.2"
         fill="none"
       />
-      <circle cx="408" cy="186" r="3" fill="#2457C5" />
-      <text x="362" y="196" textAnchor="middle" fill="#16735B" fontSize="6.6" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
-        Weak
+      <circle cx="410" cy="152" r="3" fill="#2457C5" />
+      <text x="364" y="162" textAnchor="middle" fill="#16735B" fontSize="6.8" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
+        Floor
       </text>
-      {/* Result badge */}
-      <rect x="466" y="170" width="136" height="35" rx="2" fill="#EBF6F2" stroke="#C7E4D9" />
-      <text x="534" y="185" textAnchor="middle" fill="#16735B" fontSize="9.8" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-        −32.6% error
+      <rect x="468" y="134" width="132" height="36" rx="2" fill="#EBF6F2" stroke="#C7E4D9" />
+      <text x="534" y="150" textAnchor="middle" fill="#16735B" fontSize="9.8" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        −32.6% MAE
       </text>
-      <text x="534" y="198" textAnchor="middle" fill="#47505E" fontSize="7.6" fontFamily="IBM Plex Sans, sans-serif">
-        0.989 → 0.666 · 6 proteins
-      </text>
-
-      <text x="336" y="234" fill="#16735B" fontSize="9.2" fontWeight="600" fontFamily="JetBrains Mono, monospace">
-        Result: 28 of 29 lab tests won · 48,261 drugs
+      <text x="534" y="163" textAnchor="middle" fill="#47505E" fontSize="7.8" fontFamily="JetBrains Mono, monospace">
+        Hill + 6 PDBs
       </text>
 
-      {/* Center bridge pill */}
-      <rect x="275" y="123" width="78" height="19" rx="2" fill="#FFFFFF" stroke="#C7C4B8" strokeWidth="1.15" />
-      <text x="314" y="135.5" textAnchor="middle" fill="#14181F" fontSize="8.6" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
-        Our fix →
+      <text x="338" y="211" fill="#16735B" fontSize="9.5" fontWeight="600" fontFamily="JetBrains Mono, monospace">
+        CYP MAE 0.666 · 28/29 wins
+      </text>
+
+      {/* Center arrow */}
+      <rect x="299" y="102" width="30" height="22" rx="2" fill="#FFFFFF" stroke="#C7C4B8" strokeWidth="1.15" />
+      <text x="314" y="116.5" textAnchor="middle" fill="#14181F" fontSize="11" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
+        →
       </text>
     </svg>
   );
@@ -286,59 +238,59 @@ export function HeroAdmetSvgDesktop() {
 export function HeroAdmetSvgMobile() {
   return (
     <svg
-      viewBox="0 0 350 152"
+      viewBox="0 0 350 132"
       width="100%"
       style={{ display: 'block' }}
       role="img"
-      aria-label="Why standard drug AI gets fooled by 143 hidden copies and missing weak blockers versus how OpenADMET-PhysNet removes all copies and cuts liver-enzyme error by 32.6 percent"
+      aria-label="Raw splits (143 leaks, CYP MAE 0.989) versus OpenADMET-PhysNet (0 test edits, Hill + 3D physics, CYP MAE 0.666, 28/29 wins)"
     >
-      <rect x="0.5" y="0.5" width="171" height="151" rx="3" fill="#FAF0ED" stroke="#E9CFC7" />
-      <text x="10" y="18" fill="#C84B31" fontSize="8.2" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-        THE PROBLEM
+      <rect x="0.5" y="0.5" width="170" height="131" rx="3" fill="#FAF0ED" stroke="#E9CFC7" />
+      <text x="10" y="19" fill="#A63923" fontSize="8.8" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
+        Raw splits
       </text>
-      <rect x="10" y="26" width="151" height="40" rx="2" fill="#FFFFFF" stroke="#E6C7BE" />
-      <text x="18" y="42" fill="#A63923" fontSize="8.5" fontWeight="700" fontFamily="IBM Plex Sans, sans-serif">
-        1. Hidden duplicates
+      <rect x="10" y="28" width="150" height="34" rx="2" fill="#FFFFFF" stroke="#E6C7BE" />
+      <text x="18" y="43" fill="#A63923" fontSize="8.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        143 leaks
       </text>
-      <text x="18" y="56" fill="#646E7D" fontSize="7.6" fontFamily="IBM Plex Sans, sans-serif">
-        143 copies across splits
+      <text x="18" y="55" fill="#646E7D" fontSize="7.6" fontFamily="IBM Plex Sans, sans-serif">
+        67 shifted-H
       </text>
-      <rect x="10" y="88" width="151" height="40" rx="2" fill="#FFFFFF" stroke="#E6C7BE" />
-      <text x="18" y="104" fill="#A63923" fontSize="8.5" fontWeight="700" fontFamily="IBM Plex Sans, sans-serif">
-        2. Missing weak blockers
+      <rect x="10" y="69" width="150" height="34" rx="2" fill="#FFFFFF" stroke="#E6C7BE" />
+      <text x="18" y="84" fill="#A63923" fontSize="8.5" fontWeight="700" fontFamily="IBM Plex Sans, sans-serif">
+        DRC-only
       </text>
-      <text x="18" y="118" fill="#646E7D" fontSize="7.6" fontFamily="IBM Plex Sans, sans-serif">
-        Labs curve active hits only
+      <text x="18" y="96" fill="#646E7D" fontSize="7.6" fontFamily="IBM Plex Sans, sans-serif">
+        Weak floor missing
       </text>
-      <text x="10" y="143" fill="#A63923" fontSize="7.6" fontWeight="600" fontFamily="JetBrains Mono, monospace">
-        Liver error: 0.989
-      </text>
-
-      <rect x="178.5" y="0.5" width="171" height="151" rx="3" fill="#EBF6F2" stroke="#C7E4D9" />
-      <text x="188" y="18" fill="#16735B" fontSize="8.2" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-        OUR FIX
-      </text>
-      <rect x="188" y="26" width="151" height="40" rx="2" fill="#FFFFFF" stroke="#B7DDD0" />
-      <text x="196" y="42" fill="#16735B" fontSize="8.5" fontWeight="700" fontFamily="IBM Plex Sans, sans-serif">
-        1. Cut all 143 copies
-      </text>
-      <text x="196" y="56" fill="#47505E" fontSize="7.6" fontFamily="IBM Plex Sans, sans-serif">
-        0 test drugs edited
-      </text>
-      <rect x="188" y="88" width="151" height="40" rx="2" fill="#FFFFFF" stroke="#B7DDD0" />
-      <text x="196" y="104" fill="#16735B" fontSize="8.5" fontWeight="700" fontFamily="IBM Plex Sans, sans-serif">
-        2. −32.6% liver error
-      </text>
-      <text x="196" y="118" fill="#47505E" fontSize="7.6" fontFamily="IBM Plex Sans, sans-serif">
-        Hill curve + 3D physics
-      </text>
-      <text x="188" y="143" fill="#16735B" fontSize="7.6" fontWeight="600" fontFamily="JetBrains Mono, monospace">
-        28 of 29 tests won
+      <text x="10" y="121" fill="#A63923" fontSize="8" fontWeight="600" fontFamily="JetBrains Mono, monospace">
+        CYP MAE 0.989
       </text>
 
-      <rect x="148" y="68" width="54" height="18" rx="2" fill="#FFFFFF" stroke="#C7C4B8" />
-      <text x="175" y="80" textAnchor="middle" fill="#14181F" fontSize="7.6" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
-        Fix →
+      <rect x="179.5" y="0.5" width="170" height="131" rx="3" fill="#EBF6F2" stroke="#C7E4D9" />
+      <text x="189" y="19" fill="#16735B" fontSize="8.8" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
+        PhysNet
+      </text>
+      <rect x="189" y="28" width="150" height="34" rx="2" fill="#FFFFFF" stroke="#B7DDD0" />
+      <text x="197" y="43" fill="#16735B" fontSize="8.5" fontWeight="700" fontFamily="IBM Plex Sans, sans-serif">
+        InChIKey-14 clean
+      </text>
+      <text x="197" y="55" fill="#47505E" fontSize="7.6" fontFamily="JetBrains Mono, monospace">
+        0 test edits
+      </text>
+      <rect x="189" y="69" width="150" height="34" rx="2" fill="#FFFFFF" stroke="#B7DDD0" />
+      <text x="197" y="84" fill="#16735B" fontSize="8.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        −32.6% MAE
+      </text>
+      <text x="197" y="96" fill="#47505E" fontSize="7.6" fontFamily="IBM Plex Sans, sans-serif">
+        Hill + 6 PDBs
+      </text>
+      <text x="189" y="121" fill="#16735B" fontSize="8" fontWeight="600" fontFamily="JetBrains Mono, monospace">
+        0.666 · 28/29 wins
+      </text>
+
+      <rect x="163" y="56" width="24" height="18" rx="2" fill="#FFFFFF" stroke="#C7C4B8" />
+      <text x="175" y="68" textAnchor="middle" fill="#14181F" fontSize="9.5" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
+        →
       </text>
     </svg>
   );
@@ -349,76 +301,60 @@ export function DisguiseAtomSvg({ kind }: { kind: 'tautomer' | 'charge' | 'real_
   const rightTag = kind === 'tautomer' ? 'N–H' : kind === 'charge' ? 'P⁺–O⁻' : 'N–H';
   const moveLabel =
     kind === 'tautomer'
-      ? '1 hopping H atom'
+      ? 'H shift'
       : kind === 'charge'
-        ? 'Same atoms, charge flipped'
-        : 'Real public leak (H moved)';
+        ? 'Charge flip'
+        : 'CYP2C9 / 2D6';
 
   return (
     <svg
-      viewBox="0 0 460 126"
+      viewBox="0 0 460 110"
       width="100%"
       style={{ display: 'block' }}
       role="img"
-      aria-label={`Diagram showing Study Set Drug (${leftTag}) and Final Exam Drug (${rightTag}) are the exact same drug molecule even though text checks miss it`}
+      aria-label={`Diagram showing Train (${leftTag}) and Test (${rightTag}) share the same heavy-atom core`}
     >
-      {/* Study Set Drug Box */}
-      <rect x="1" y="4" width="164" height="118" rx="3" fill="#FAF0ED" stroke="#E9CFC7" />
-      <text x="83" y="21" textAnchor="middle" fill="#A63923" fontSize="8.8" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-        STUDY SET DRUG
+      {/* Train Box */}
+      <rect x="1" y="4" width="164" height="102" rx="3" fill="#FAF0ED" stroke="#E9CFC7" />
+      <text x="83" y="20" textAnchor="middle" fill="#A63923" fontSize="8.8" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        TRAIN
       </text>
-      {/* Hexagon core */}
       <polygon
-        points="83,38 106,51 106,77 83,90 60,77 60,51"
+        points="83,35 106,48 106,74 83,87 60,74 60,48"
         fill="#FFFFFF"
         stroke="#47505E"
         strokeWidth="1.6"
       />
-      <text x="83" y="68" textAnchor="middle" fill="#646E7D" fontSize="8" fontFamily="IBM Plex Sans, sans-serif">
-        same core
-      </text>
-      {/* Highlighted hopping atom on left */}
-      <rect x="64" y="26" width="38" height="17" rx="2" fill="#C84B31" />
-      <text x="83" y="37.5" textAnchor="middle" fill="#FFFFFF" fontSize="9.2" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+      <rect x="64" y="25" width="38" height="17" rx="2" fill="#C84B31" />
+      <text x="83" y="36.5" textAnchor="middle" fill="#FFFFFF" fontSize="9.2" fontWeight="700" fontFamily="JetBrains Mono, monospace">
         {leftTag}
       </text>
-      <text x="83" y="110" textAnchor="middle" fill="#646E7D" fontSize="8.5" fontFamily="IBM Plex Sans, sans-serif">
-        Written one way
-      </text>
 
-      {/* Center Hop Arrow & Label */}
-      <path d="M174 52 Q230 22 286 52" fill="none" stroke="#C84B31" strokeWidth="1.8" strokeDasharray="4 3" />
-      <polygon points="287,52 279,46 280,55" fill="#C84B31" />
-      <rect x="174" y="59" width="112" height="22" rx="2" fill="#FFFFFF" stroke="#DFDDD5" />
-      <text x="230" y="73" textAnchor="middle" fill="#14181F" fontSize="8.4" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
+      {/* Center Hop Arrow */}
+      <path d="M174 48 Q230 18 286 48" fill="none" stroke="#C84B31" strokeWidth="1.8" strokeDasharray="4 3" />
+      <polygon points="287,48 279,42 280,51" fill="#C84B31" />
+      <rect x="180" y="54" width="100" height="22" rx="2" fill="#FFFFFF" stroke="#DFDDD5" />
+      <text x="230" y="68" textAnchor="middle" fill="#14181F" fontSize="8.6" fontWeight="600" fontFamily="IBM Plex Sans, sans-serif">
         {moveLabel}
       </text>
-      <text x="230" y="96" textAnchor="middle" fill="#16735B" fontSize="8.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-        Same atom core!
+      <text x="230" y="91" textAnchor="middle" fill="#16735B" fontSize="8.4" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        Same core
       </text>
 
-      {/* Final Exam Drug Box */}
-      <rect x="295" y="4" width="164" height="118" rx="3" fill="#EEF3FC" stroke="#C9D8F7" />
-      <text x="377" y="21" textAnchor="middle" fill="#2457C5" fontSize="8.8" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-        FINAL EXAM DRUG
+      {/* Test Box */}
+      <rect x="295" y="4" width="164" height="102" rx="3" fill="#EEF3FC" stroke="#C9D8F7" />
+      <text x="377" y="20" textAnchor="middle" fill="#2457C5" fontSize="8.8" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+        TEST
       </text>
-      {/* Hexagon core */}
       <polygon
-        points="377,38 400,51 400,77 377,90 354,77 354,51"
+        points="377,35 400,48 400,74 377,87 354,74 354,48"
         fill="#FFFFFF"
         stroke="#47505E"
         strokeWidth="1.6"
       />
-      <text x="377" y="68" textAnchor="middle" fill="#646E7D" fontSize="8" fontFamily="IBM Plex Sans, sans-serif">
-        same core
-      </text>
-      {/* Highlighted moved atom on right */}
-      <rect x="387" y="55" width="44" height="17" rx="2" fill="#2457C5" />
-      <text x="409" y="66.5" textAnchor="middle" fill="#FFFFFF" fontSize="9.2" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+      <rect x="387" y="52" width="44" height="17" rx="2" fill="#2457C5" />
+      <text x="409" y="63.5" textAnchor="middle" fill="#FFFFFF" fontSize="9.2" fontWeight="700" fontFamily="JetBrains Mono, monospace">
         {rightTag}
-      </text>
-      <text x="377" y="110" textAnchor="middle" fill="#646E7D" fontSize="8.5" fontFamily="IBM Plex Sans, sans-serif">
-        Written another way
       </text>
     </svg>
   );

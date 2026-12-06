@@ -15,39 +15,12 @@ import { InfoTooltip } from './InfoTooltip.tsx';
 
 const DATA = rawData as unknown as OpenAdmetData;
 
-type InstallTab = 'uv' | 'pip' | 'cli';
-
-const INSTALL_SNIPPETS: Record<InstallTab, { label: string; lines: string[]; raw: string }> = {
-  uv: {
-    label: 'uv',
-    lines: ['uv add openadmet-physics'],
-    raw: 'uv add openadmet-physics',
-  },
-  pip: {
-    label: 'pip',
-    lines: ['pip install openadmet-physics'],
-    raw: 'pip install openadmet-physics',
-  },
-  cli: {
-    label: 'CLI inspect',
-    lines: [
-      'git clone https://github.com/ChimdinduDenalexOrakwue/openadmet-physics.git && cd openadmet-physics',
-      'openadmet-physics inspect',
-    ],
-    raw: [
-      'git clone https://github.com/ChimdinduDenalexOrakwue/openadmet-physics.git && cd openadmet-physics',
-      'openadmet-physics inspect',
-    ].join('\n'),
-  },
-};
+type CodeTab = 'uv' | 'pip' | 'python' | 'cli' | 'replay';
 
 const PYTHON_EXAMPLE = [
-  'from openadmet_physics import (',
-  '    canonicalize_smiles, featurize_single_smiles, mechanistic_flags,',
-  ')',
+  'from openadmet_physics import canonicalize_smiles, featurize_single_smiles, mechanistic_flags',
   '',
-  'smi = "COc1ccc(CCN2CCC(Nc3nc4ccccc4n3Cc3ccc(F)cc3)CC2)cc1"  # Astemizole',
-  'can, _ = canonicalize_smiles(smi)',
+  'can, _ = canonicalize_smiles("COc1ccc(CCN2CCC(Nc3nc4ccccc4n3Cc3ccc(F)cc3)CC2)cc1")',
   'phys = featurize_single_smiles((can, True))',
   'print(f"pKa={phys[\'phys_est_basic_pka_max\']:.1f}  LogD7.4={phys[\'phys_est_logd_ph74\']:.2f}")',
   'print("flags =", mechanistic_flags(phys))',
@@ -55,52 +28,74 @@ const PYTHON_EXAMPLE = [
 
 const REPLAY_VENV_SNIPPET = [
   'mkdir -p tdc_5seed_assets && cd tdc_5seed_assets',
-  'gh release download v0.1.0-tdc-5seed \\',
-  '  -R ChimdinduDenalexOrakwue/openadmet-physics',
-  '',
-  '# Fresh Python 3.11 or 3.12 env (PyTDC does not yet support 3.13)',
+  'gh release download v0.1.0-tdc-5seed -R ChimdinduDenalexOrakwue/openadmet-physics',
   'uv venv --python 3.12 .venv-tdc && source .venv-tdc/bin/activate',
   'uv pip install "rdkit>=2025.3,<2026.0" numpy scipy scikit-learn \\',
   '  pandas requests tqdm fuzzywuzzy packaging huggingface-hub "setuptools<81"',
   'uv pip install --no-deps PyTDC',
-  '',
-  '# Replay all 11 5-seed TDC archives + SHA-256 checks (4/4 PASS)',
   'env -u PYTHONPATH python -OB replay_tdc_5seed.py --dir .',
-  '',
-  '# Replay fold-local Hill CYP + all 29 fold-local checks (2/2 PASS)',
-  'env -u PYTHONPATH python -OB \\',
-  '  run_fold_local_inductive_sensitivity.py --part replay --release-dir .',
+  'env -u PYTHONPATH python -OB run_fold_local_inductive_sensitivity.py --part replay --release-dir .',
 ].join('\n');
+
+const CODE_TABS: Record<CodeTab, { label: string; meta: string; code: string }> = {
+  uv: {
+    label: 'uv',
+    meta: 'Python 3.11–3.13',
+    code: 'uv add openadmet-physics',
+  },
+  pip: {
+    label: 'pip',
+    meta: 'Python 3.11–3.13',
+    code: 'pip install openadmet-physics',
+  },
+  python: {
+    label: 'Python',
+    meta: 'Astemizole example',
+    code: PYTHON_EXAMPLE,
+  },
+  cli: {
+    label: 'CLI inspect',
+    meta: 'Clone + inspect',
+    code: [
+      'git clone https://github.com/ChimdinduDenalexOrakwue/openadmet-physics.git && cd openadmet-physics',
+      'openadmet-physics inspect',
+    ].join('\n'),
+  },
+  replay: {
+    label: 'Full replay',
+    meta: 'Python 3.11 / 3.12 · v0.1.0-tdc-5seed',
+    code: REPLAY_VENV_SNIPPET,
+  },
+};
 
 type CopyStatus = 'idle' | 'copied' | 'failed';
 
 export function QuickstartAndFooter() {
-  const [installTab, setInstallTab] = useState<InstallTab>('uv');
-  const [copyStates, setCopyStates] = useState<Record<string, CopyStatus>>({});
+  const [codeTab, setCodeTab] = useState<CodeTab>('uv');
+  const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
 
-  const handleCopy = async (text: string, key: string) => {
+  const handleCopy = async (text: string) => {
     try {
       if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
         throw new Error('Clipboard API unavailable');
       }
       await navigator.clipboard.writeText(text);
-      setCopyStates((prev) => ({ ...prev, [key]: 'copied' }));
+      setCopyStatus('copied');
     } catch {
-      setCopyStates((prev) => ({ ...prev, [key]: 'failed' }));
+      setCopyStatus('failed');
     }
     window.setTimeout(() => {
-      setCopyStates((prev) => ({ ...prev, [key]: 'idle' }));
+      setCopyStatus('idle');
     }, 1800);
   };
 
-  const renderCopyLabel = (key: string) => {
-    const st = copyStates[key] ?? 'idle';
-    if (st === 'copied') return 'Copied';
-    if (st === 'failed') return 'Copy failed';
+  const renderCopyLabel = () => {
+    if (copyStatus === 'copied') return 'Copied';
+    if (copyStatus === 'failed') return 'Copy failed';
     return 'Copy';
   };
 
-  const activeInstall = INSTALL_SNIPPETS[installTab];
+  const activeSnippet = CODE_TABS[codeTab];
   const { cyp3a4TdiQm, siriusT3Pka } = DATA.physicsAndProteins.negativeResults;
   const qmGlobalAurocs = [cyp3a4TdiQm.gapAuroc, cyp3a4TdiQm.fMinusAuroc, cyp3a4TdiQm.gSolvAuroc];
   const qmMinAuroc = Math.min(...qmGlobalAurocs);
@@ -113,124 +108,62 @@ export function QuickstartAndFooter() {
           <div className="section-header-row">
             <div className="section-heading-stack">
               <h2 className="section-title">
-                Run it yourself{' '}
+                Run locally{' '}
                 <InfoTooltip
                   ariaLabel="Python version note for install and full replay"
                   content="The core openadmet-physics package runs on Python 3.11–3.13. Running `openadmet-physics inspect` reads results/benchmark_summary.json from a clone of the repository. Use Python 3.11 or 3.12 for the v0.1.0-tdc-5seed PyTDC replay, since PyTDC does not support 3.13 yet."
                 />
               </h2>
-              <p className="section-intro">
-                Install the Python package in one line, inspect the cloned benchmark summary, or replay every published
-                score from scratch.
-              </p>
             </div>
-            <span className="plate-meta mono">MIT License · PyPI openadmet-physics</span>
+            <span className="plate-meta mono">MIT · PyPI</span>
           </div>
 
-          <div className="quickstart-grid">
-            {/* Left Column: Package Install / CLI inspect + 6-Line Python Example */}
-            <div className="quickstart-col">
-              <div className="terminal-box">
-                <div className="terminal-chrome">
-                  <div className="terminal-chrome-left">
-                    <span className="terminal-dots" aria-hidden="true">
-                      <span className="terminal-dot" />
-                      <span className="terminal-dot" />
-                      <span className="terminal-dot" />
-                    </span>
-                    <span className="terminal-title mono">
-                      {installTab === 'cli' ? 'clone repo + inspect summary' : 'install · python 3.11–3.13'}
-                    </span>
-                  </div>
-                  <div className="terminal-switcher" role="tablist" aria-label="Install or CLI method">
-                    {(['uv', 'pip', 'cli'] as const).map((tab) => (
-                      <button
-                        key={tab}
-                        type="button"
-                        role="tab"
-                        aria-selected={installTab === tab}
-                        className={`terminal-switch-tab mono${installTab === tab ? ' active' : ''}`}
-                        onClick={() => setInstallTab(tab)}
-                      >
-                        {INSTALL_SNIPPETS[tab].label}
-                      </button>
-                    ))}
-                  </div>
+          <div className="console-box">
+            <div className="terminal-chrome">
+              <div className="terminal-chrome-left">
+                <div className="terminal-switcher" role="tablist" aria-label="Run locally command">
+                  {(['uv', 'pip', 'python', 'cli', 'replay'] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      role="tab"
+                      aria-selected={codeTab === tab}
+                      className={`terminal-switch-tab mono${codeTab === tab ? ' active' : ''}`}
+                      onClick={() => {
+                        setCodeTab(tab);
+                        setCopyStatus('idle');
+                      }}
+                    >
+                      {CODE_TABS[tab].label}
+                    </button>
+                  ))}
                 </div>
-                <div className="terminal-row">
-                  <div className="terminal-cmd-stack mono">
-                    {activeInstall.lines.map((line) => (
-                      <code key={line} className="terminal-cmd mono">
-                        <span className="tok-kw">$ </span>
-                        {line}
-                      </code>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    className={`term-copy-btn${copyStates.install === 'failed' ? ' copy-failed' : ''}`}
-                    aria-label="Copy install or CLI command"
-                    onClick={() => void handleCopy(activeInstall.raw, 'install')}
-                  >
-                    {copyStates.install === 'copied' ? <CheckIcon /> : <ClipboardIcon />}
-                    <span className="copy-btn-text">{renderCopyLabel('install')}</span>
-                  </button>
-                </div>
+                <span className="terminal-title mono">{activeSnippet.meta}</span>
               </div>
-
-              <div className="console-box">
-                <div className="console-tabs-bar">
-                  <span className="console-title mono">score one drug in 6 lines of python (astemizole)</span>
-                  <button
-                    type="button"
-                    className={`term-copy-btn${copyStates.python === 'failed' ? ' copy-failed' : ''}`}
-                    aria-label="Copy Python example"
-                    onClick={() => void handleCopy(PYTHON_EXAMPLE, 'python')}
-                  >
-                    {copyStates.python === 'copied' ? <CheckIcon /> : <ClipboardIcon />}
-                    <span className="copy-btn-text">{renderCopyLabel('python')}</span>
-                  </button>
-                </div>
-                <pre className="console-pre">
-                  <code>{PYTHON_EXAMPLE}</code>
-                </pre>
-              </div>
+              <button
+                type="button"
+                className={`term-copy-btn${copyStatus === 'failed' ? ' copy-failed' : ''}`}
+                aria-label="Copy command"
+                onClick={() => void handleCopy(activeSnippet.code)}
+              >
+                {copyStatus === 'copied' ? <CheckIcon /> : <ClipboardIcon />}
+                <span className="copy-btn-text">{renderCopyLabel()}</span>
+              </button>
             </div>
-
-            {/* Right Column: Exact Clean-Venv Python 3.11/3.12 Replay */}
-            <div className="console-box replay-console-box">
-              <div className="console-tabs-bar">
-                <span className="console-title mono">
-                  exact replay · v0.1.0-tdc-5seed (python 3.11 / 3.12)
-                </span>
-                <button
-                  type="button"
-                  className={`term-copy-btn${copyStates.replay === 'failed' ? ' copy-failed' : ''}`}
-                  aria-label="Copy clean-venv replay commands"
-                  onClick={() => void handleCopy(REPLAY_VENV_SNIPPET, 'replay')}
-                >
-                  {copyStates.replay === 'copied' ? <CheckIcon /> : <ClipboardIcon />}
-                  <span className="copy-btn-text">{renderCopyLabel('replay')}</span>
-                </button>
-              </div>
-              <pre className="console-pre replay-pre">
-                <code>{REPLAY_VENV_SNIPPET}</code>
-              </pre>
-            </div>
+            <pre className="console-pre">
+              <code>{activeSnippet.code}</code>
+            </pre>
           </div>
         </div>
       </section>
 
-      {/* Collapsible <details> Drawers: Technical details, Honest limits, Words you'll see */}
+      {/* Collapsible <details> Drawers */}
       <section className="drawers-section">
         <div className="container drawers-stack">
           <details className="drawer-card">
             <summary className="drawer-trigger">
               <span className="drawer-title-wrap">
-                <span className="drawer-title">Technical details</span>
-                <span className="drawer-sub">
-                  Model design, strict math split, and statistical checks
-                </span>
+                <span className="drawer-title">Method &amp; verification</span>
               </span>
               <span className="drawer-icon" aria-hidden="true" />
             </summary>
@@ -278,10 +211,7 @@ export function QuickstartAndFooter() {
           <details className="drawer-card">
             <summary className="drawer-trigger">
               <span className="drawer-title-wrap">
-                <span className="drawer-title">Honest limits</span>
-                <span className="drawer-sub">
-                  Where the model trails, loses signal, or sits inside error bars
-                </span>
+                <span className="drawer-title">Limits &amp; negative results</span>
               </span>
               <span className="drawer-icon" aria-hidden="true" />
             </summary>
@@ -291,8 +221,7 @@ export function QuickstartAndFooter() {
                   <div className="glossary-term">Clearance_Microsome_AZ Public Leaderboard</div>
                   <div className="glossary-def">
                     On unmodified 5-seed PyTDC Clearance_Microsome_AZ, PhysNet Full (0.623 ± 0.013) beats matched
-                    5-seed MapLight GBDT (0.613 ± 0.014) but trails the published MapLight+GNN leaderboard leader
-                    (0.630). We claim no lead on this task.
+                    5-seed MapLight GBDT (0.613 ± 0.014) and trails published MapLight+GNN (0.630).
                   </div>
                 </div>
                 <div>
@@ -329,8 +258,7 @@ export function QuickstartAndFooter() {
             <summary className="drawer-trigger">
               <span className="drawer-title-wrap">
                 <BookIcon />
-                <span className="drawer-title">Words you&apos;ll see</span>
-                <span className="drawer-sub">Plain-English dictionary of chemistry and AI terms</span>
+                <span className="drawer-title">Glossary</span>
               </span>
               <span className="drawer-icon" aria-hidden="true" />
             </summary>
@@ -358,7 +286,7 @@ export function QuickstartAndFooter() {
                 ORCID 0009-0003-9851-042X
               </a>
               <span className="footer-dot" aria-hidden="true">·</span>
-              <span className="footer-license mono">MIT / CC-BY 4.0</span>
+              <span className="footer-license mono">MIT / CC BY 4.0</span>
             </div>
 
             <div className="footer-links-row">
@@ -382,7 +310,7 @@ export function QuickstartAndFooter() {
               <span className="footer-vrule" aria-hidden="true" />
               <a href={RESEARCH_HUB_URL} target="_blank" rel="noreferrer" className="footer-icon-link">
                 <GridIcon color="currentColor" />
-                <span>Research Hub</span>
+                <span>Hub</span>
               </a>
             </div>
           </div>
