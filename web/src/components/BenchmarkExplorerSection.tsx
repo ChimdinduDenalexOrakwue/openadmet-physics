@@ -10,32 +10,75 @@ type ExplorerTab = 'curated29' | 'tdc5seed' | 'physics6';
 type DomainFilter = 'all' | 'metabolism_cyp' | 'toxicity' | 'clearance_adme' | 'retrospective';
 type SortKey = 'default' | 'full' | 'gain_maplight' | 'fold_delta' | 'n_test';
 
-const PROTEIN_PLAIN_ROLES: Record<string, { plainName: string; plainPocket: string }> = {
+const COMPACT_ROW_COUNT = 12;
+
+const METRIC_PLAIN: Record<string, string> = {
+  AUPRC: 'Hits',
+  AUROC: 'Rank',
+  MCC: 'Bal',
+  MAE: 'Error',
+  Spearman: 'Order',
+};
+
+const PROTEIN_PLAIN_ROLES: Record<
+  string,
+  { plainName: string; plainPocket: string; shortSignal: string; tooltipNote: string }
+> = {
   '7CN1': {
-    plainName: 'hERG',
-    plainPocket: 'Cardiac K⁺ pore',
+    plainName: 'Heart channel (hERG)',
+    plainPocket: 'Heartbeat potassium pore',
+    shortSignal: 'Rank 0.654 (test) · 0.668 (all)',
+    tooltipNote:
+      'Docking score alone ranks heart-channel blockers with 0.6542 accuracy on 132 test drugs (0.6678 across 635 total drugs) without any machine learning.',
   },
   '4D6Z': {
-    plainName: 'CYP3A4',
-    plainPocket: 'Broad liver oxidase',
+    plainName: 'Liver enzyme CYP3A4',
+    plainPocket: 'Broad breakdown pocket',
+    shortSignal: 'Fat-affinity +0.50 · Docking −0.33',
+    tooltipNote:
+      'Large fat-loving molecules bind most tightly here (correlation +0.50), along with iron-binding nitrogen rings (+0.32) and 3D docking score (−0.33).',
   },
   '4WNU': {
-    plainName: 'CYP2D6',
-    plainPocket: 'Basic-amine liver pocket',
+    plainName: 'Liver enzyme CYP2D6',
+    plainPocket: 'Basic-drug pocket',
+    shortSignal: 'Positive charge +0.32 · pKa +0.30',
+    tooltipNote:
+      'An acidic pocket wall pulls in positively charged basic drugs (fat-loving base correlation +0.32, basic pKa +0.30, 3D docking −0.15).',
   },
   '1R9O': {
-    plainName: 'CYP2C9',
-    plainPocket: 'Polar-aromatic liver pocket',
+    plainName: 'Liver enzyme CYP2C9',
+    plainPocket: 'Polar-ring pocket',
+    shortSignal: 'LogD7.4 +0.48 · Docking −0.38',
+    tooltipNote:
+      'Water-versus-fat balance at blood pH (+0.48) and 3D docking fit (−0.38) both track how strongly drugs block this polar-aromatic pocket.',
   },
   '2HI4': {
-    plainName: 'CYP1A2',
-    plainPocket: 'Planar aromatic slot',
+    plainName: 'Liver enzyme CYP1A2',
+    plainPocket: 'Flat aromatic slot',
+    shortSignal: 'Flatness +0.56 · Docking −0.24',
+    tooltipNote:
+      'Because this enzyme pocket is a narrow slot, flat ring-shaped drugs fit best (molecular flatness correlation +0.56, 3D docking −0.24).',
   },
   '1M13': {
-    plainName: 'PXR',
+    plainName: 'Liver sensor PXR',
     plainPocket: 'Nuclear receptor dome',
+    shortSignal: 'Bulky fit +0.60 · Docking −0.24',
+    tooltipNote:
+      'This large sensor cavity triggers liver-enzyme production when filled by bulky, water-repelling drugs (size/fat correlation +0.60, 3D docking −0.24).',
   },
 };
+
+function plainMetric(metric: string): string {
+  return METRIC_PLAIN[metric] ?? metric;
+}
+
+function cleanEndpointLabel(label: string): string {
+  return label
+    .replace(/\s*\(Ext\.\)/g, '')
+    .replace(/\s*\(Clean\)/g, '')
+    .replace(/_/g, ' ')
+    .trim();
+}
 
 function isWin(ep: CuratedEndpoint, baselineVal: number): boolean {
   return ep.higherIsBetter ? ep.scores.full > baselineVal : ep.scores.full < baselineVal;
@@ -66,6 +109,7 @@ export function BenchmarkExplorerSection() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>('default');
   const [showFoldLocal, setShowFoldLocal] = useState(false);
+  const [showAllRows, setShowAllRows] = useState(true);
 
   const stats = DATA.headlineStats;
   const flSum = stats.foldLocalSummary;
@@ -85,6 +129,7 @@ export function BenchmarkExplorerSection() {
         ep.label.toLowerCase().includes(q) ||
         ep.suiteLabel.toLowerCase().includes(q) ||
         ep.metric.toLowerCase().includes(q) ||
+        plainMetric(ep.metric).toLowerCase().includes(q) ||
         ep.target.toLowerCase().includes(q)
       );
     });
@@ -99,24 +144,27 @@ export function BenchmarkExplorerSection() {
     });
   }, [domainFilter, searchQuery, sortBy]);
 
+  const isFiltered = searchQuery.trim().length > 0 || domainFilter !== 'all' || sortBy !== 'default';
+  const visibleEndpoints =
+    showAllRows || isFiltered ? filteredEndpoints : filteredEndpoints.slice(0, COMPACT_ROW_COUNT);
+
   return (
     <section id="benchmarks" className="band-section">
       <div className="container">
         <div className="section-header-row">
           <div className="section-heading-stack">
             <h2 className="section-title">
-              3. Benchmarks{' '}
+              Safety tests{' '}
               <InfoTooltip
-                ariaLabel="Benchmark protocol separation"
-                content="Tab 1 reports 5-fold cross-validation across all 29 duplicate-free endpoints (with a toggle for strictly fold-local tabular SVD refits). Tab 2 keeps unmodified official 5-seed PyTDC admet_group splits strictly separate. Tab 3 inspects 3D descriptors, GFN2-xTB quantum features, AutoDock Vina protein docking, controlled neural ablations, and negative results."
+                ariaLabel="How the three test views are separated"
+                content="Browse duplicate-free safety tests across liver enzymes, heart toxicity, and clearance, inspect separate standard public benchmarks, or see how 3D molecular shape, electrons, and protein-pocket docking work—including where physics fell short."
               />
             </h2>
           </div>
-          <span className="plate-meta mono">5,000 bootstraps</span>
         </div>
 
         {/* 3 Top-Level Tabs */}
-        <div className="explorer-tabs-bar" role="tablist" aria-label="Benchmark view">
+        <div className="explorer-tabs-bar" role="tablist" aria-label="Test result view">
           <button
             type="button"
             role="tab"
@@ -124,8 +172,7 @@ export function BenchmarkExplorerSection() {
             className={`explorer-tab${activeTab === 'curated29' ? ' active' : ''}`}
             onClick={() => setActiveTab('curated29')}
           >
-            <span>29 Endpoints</span>
-            <span className="tab-sub mono">5-fold CV</span>
+            <span>29 Clean tests</span>
           </button>
           <button
             type="button"
@@ -134,8 +181,7 @@ export function BenchmarkExplorerSection() {
             className={`explorer-tab${activeTab === 'tdc5seed' ? ' active' : ''}`}
             onClick={() => setActiveTab('tdc5seed')}
           >
-            <span>PyTDC 5-Seed (10)</span>
-            <span className="tab-sub mono">Unmodified splits</span>
+            <span>10 Public checks</span>
           </button>
           <button
             type="button"
@@ -144,52 +190,21 @@ export function BenchmarkExplorerSection() {
             className={`explorer-tab${activeTab === 'physics6' ? ' active' : ''}`}
             onClick={() => setActiveTab('physics6')}
           >
-            <span>3D Physics (6 PDBs)</span>
-            <span className="tab-sub mono">Shape · xTB · Vina</span>
+            <span>3D physics</span>
           </button>
         </div>
 
         {/* ==================== TAB 1: ALL 29 ENDPOINTS ==================== */}
         {activeTab === 'curated29' && (
-          <div className="explorer-panel" role="tabpanel" aria-label="29 Endpoints">
-            {/* Compact Win Strip */}
-            <div className="win-strip-grid">
-              {[
-                { key: 'vs_Morgan_LGBM', label: 'vs. Morgan' },
-                { key: 'vs_CheMeleon_DMPNN_Pure', label: 'vs. CheMeleon' },
-                { key: 'vs_MapLight_GBDT', label: 'vs. MapLight' },
-                { key: 'vs_FM_Pure_MLP', label: 'vs. Multi-FM' },
-              ].map((b) => {
-                const mol = stats.moleculeLevel[b.key];
-                const scaf = stats.scaffoldCluster[b.key];
-                return (
-                  <div key={b.key} className="win-strip-card">
-                    <div className="win-strip-top">
-                      <span className="win-strip-label">{b.label}</span>
-                      <InfoTooltip
-                        align="right"
-                        ariaLabel={`Statistical test details ${b.label}`}
-                        content={`Paired 5,000-bootstrap test: ${mol.wins} wins, ${mol['nominal_p_lt_0.05']}/29 at p < 0.05, and ${mol['holm_116_p_lt_0.05']}/29 surviving global Holm–Bonferroni correction across all 116 paired tests. Scaffold-cluster check: ${scaf['nominal_p_lt_0.05']}/29 at p < 0.05 and ${scaf['holm_116_p_lt_0.05']}/29 Holm-116.`}
-                      />
-                    </div>
-                    <div className="win-strip-main mono pine-val">{mol.wins}</div>
-                    <div className="win-strip-sub mono">
-                      <strong>{mol['holm_116_p_lt_0.05']}</strong> Holm-116
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Filter Chips + Search + Sort */}
+          <div className="explorer-panel" role="tabpanel" aria-label="29 Clean tests">
             <div className="filter-bar">
-              <div className="filter-pills" role="group" aria-label="Filter endpoints by domain">
+              <div className="filter-pills" role="group" aria-label="Filter tests by category">
                 {[
-                  { id: 'all', label: 'All (29)' },
-                  { id: 'metabolism_cyp', label: 'CYP (15)' },
-                  { id: 'toxicity', label: 'Toxicity (3)' },
-                  { id: 'clearance_adme', label: 'ADME (11)' },
-                  { id: 'retrospective', label: 'Retrospective (16)' },
+                  { id: 'all', label: 'All' },
+                  { id: 'metabolism_cyp', label: 'Liver' },
+                  { id: 'toxicity', label: 'Toxicity' },
+                  { id: 'clearance_adme', label: 'Body flow' },
+                  { id: 'retrospective', label: 'Published' },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -203,33 +218,32 @@ export function BenchmarkExplorerSection() {
               </div>
 
               <div className="filter-actions-right">
-                <label className="filter-search-wrap" aria-label="Search endpoints">
+                <label className="filter-search-wrap" aria-label="Search tests">
                   <SearchIcon />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Filter..."
+                    placeholder="Search 29 tests..."
                     className="filter-search-input"
                   />
                 </label>
 
                 <select
-                  aria-label="Sort endpoints"
+                  aria-label="Sort tests"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as SortKey)}
                   className="sort-select"
                 >
-                  <option value="default">Default</option>
-                  <option value="gain_maplight">Gain vs. MapLight</option>
-                  <option value="fold_delta">Fold-local Δ</option>
-                  <option value="n_test">Sample size</option>
-                  <option value="full">Score</option>
+                  <option value="default">Default order</option>
+                  <option value="gain_maplight">Largest gain</option>
+                  <option value="fold_delta">Strict-fold diff</option>
+                  <option value="n_test">Test size</option>
+                  <option value="full">Top score</option>
                 </select>
               </div>
             </div>
 
-            {/* Compact Fold-Local SVD Toggle */}
             <div className={`svd-toggle-banner${showFoldLocal ? ' active' : ''}`}>
               <label className="svd-toggle-label">
                 <input
@@ -238,46 +252,54 @@ export function BenchmarkExplorerSection() {
                   onChange={(e) => setShowFoldLocal(e.target.checked)}
                   className="sq-checkbox"
                 />
-                <strong>Fold-local SVD</strong>
+                <strong>Show strict fold-by-fold check</strong>
               </label>
 
               <div className="svd-toggle-stats mono">
                 <span className="pine-val">
-                  Median Δ {formatSigned(flSum.medianDirNormDelta, 4)} ({flSum.nInductiveGeTransductive}/29 ≥)
+                  Δ{formatSigned(flSum.medianDirNormDelta, 4)} ({flSum.nInductiveGeTransductive}/29)
                 </span>
                 <InfoTooltip
                   align="right"
-                  ariaLabel="Primary transductive SVD vs strictly fold-local refit protocol"
-                  content={`Primary archived tree and kernel models fitted unsupervised 288-d TruncatedSVD on all 48,261 unlabeled molecules (0 test labels used). Refitting 288-d TruncatedSVD, keep_fp masks, Hill curves, and xTB/Vina block gating strictly inside each training fold yields direction-normalized median Δ ${formatSigned(flSum.medianDirNormDelta, 4)} (${flSum.nInductiveGeTransductive}/29 >= primary), raw signed median ${formatSigned(flSum.medianRawSignedDelta, 4)}, and keeps 28/28/27/23 headline wins (${flSum.winsVsFoldLocalMaplight} vs. fold-local MapLight).`}
+                  ariaLabel="How strict fold-by-fold refitting confirms zero leakage"
+                  content={`Our main model compressed unlabeled chemical features across all 48,261 molecules (never using test labels). Refitting every compression step, dose curve, and physics filter strictly inside each training fold keeps accuracy virtually identical (median shift ${formatSigned(flSum.medianDirNormDelta, 4)}, winning ${flSum.winsVsFoldLocalMaplight} against the same strict tree baseline). Check this box to inspect those extra columns.`}
                 />
               </div>
             </div>
 
-            {/* 29-Endpoint Table */}
             <div className="plate table-plate">
-              <div className="table-scroll">
+              <div className="table-scroll bench-29-scroll">
                 <table className="editorial-table bench-29-table">
                   <thead>
                     <tr>
-                      <th>Endpoint</th>
-                      <th className="num hide-mobile-col">n</th>
+                      <th>
+                        <span className="plate-title-with-tip">
+                          <span>Test</span>
+                          <InfoTooltip
+                            align="left"
+                            ariaLabel="How each test is scored"
+                            content="Badges show each test's score type: Hits↑ (AUPRC), Rank↑ (AUROC), Bal↑ (MCC balance), Error↓ (average miss, lower is better), and Order↑ (rank correlation). A star (★) marks wins that survive strict correction across all 116 paired tests, and Post marks challenges scored after answers were published."
+                          />
+                        </span>
+                      </th>
+                      <th className="num hide-mobile-col">Drugs</th>
                       <th className="num hide-mobile-col">Morgan</th>
                       <th className="num">MapLight</th>
-                      <th className="num hide-tablet-col">Multi-FM</th>
+                      <th className="num hide-tablet-col">Neural Net</th>
                       <th className="num hide-tablet-col">CheMeleon</th>
                       <th className="num">PhysNet</th>
                       {showFoldLocal && (
                         <>
-                          <th className="num cobalt-col-head">Fold-Local</th>
-                          <th className="num cobalt-col-head">Δ</th>
-                          <th className="num cobalt-col-head hide-mobile-col">FL MapL</th>
+                          <th className="num cobalt-col-head">Strict fold</th>
+                          <th className="num cobalt-col-head">Diff</th>
+                          <th className="num cobalt-col-head hide-mobile-col">Strict MapL</th>
                         </>
                       )}
-                      <th className="num hide-mobile-col">p</th>
+                      <th className="num hide-mobile-col">p-value</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredEndpoints.map((ep) => {
+                    {visibleEndpoints.map((ep) => {
                       const beatsMaplight = isWin(ep, ep.scores.maplight);
                       const beatsMorgan = isWin(ep, ep.scores.morgan);
                       const dirLabel = ep.higherIsBetter ? '↑' : '↓';
@@ -288,17 +310,23 @@ export function BenchmarkExplorerSection() {
                         <tr key={ep.id}>
                           <td>
                             <div className="ep-name-wrap">
-                              <span className="ep-name">{ep.label}</span>
+                              <span className="ep-name" title={ep.label}>
+                                {cleanEndpointLabel(ep.label)}
+                              </span>
                               <span className="ep-meta-badges">
-                                <span className="mono metric-pill">
-                                  {ep.metric} {dirLabel}
+                                <span
+                                  className="mono metric-pill"
+                                  title={`${ep.metric} (${ep.higherIsBetter ? 'higher is better' : 'lower is better'})`}
+                                >
+                                  {plainMetric(ep.metric)}
+                                  {dirLabel}
                                 </span>
                                 {ep.isRetrospective && (
                                   <span
                                     className="retro-pill"
-                                    title="Retrospective (evaluated after challenge labels were released)"
+                                    title="Scored after public challenge answers were released"
                                   >
-                                    Retro
+                                    Post
                                   </span>
                                 )}
                               </span>
@@ -312,7 +340,9 @@ export function BenchmarkExplorerSection() {
                             {ep.scores.maplight.toFixed(4)}
                           </td>
                           <td className="num mono muted-num hide-tablet-col">{ep.scores.fmPure.toFixed(4)}</td>
-                          <td className="num mono muted-num hide-tablet-col">{ep.scores.chemeleonPure.toFixed(4)}</td>
+                          <td className="num mono muted-num hide-tablet-col">
+                            {ep.scores.chemeleonPure.toFixed(4)}
+                          </td>
                           <td className="num mono">
                             <span className={`score-main${beatsMaplight ? ' pine-val bold' : ' bold-ink'}`}>
                               {ep.scores.full.toFixed(4)}
@@ -339,7 +369,7 @@ export function BenchmarkExplorerSection() {
                                 : ep.pTwoSided.maplight.toFixed(3)}
                             </span>
                             {holmSigMapl && (
-                              <span className="holm-mark mono" title="Passes Holm-Bonferroni correction across 116 tests">
+                              <span className="holm-mark mono" title="Passes strict Holm-Bonferroni correction across 116 tests">
                                 ★
                               </span>
                             )}
@@ -347,10 +377,10 @@ export function BenchmarkExplorerSection() {
                         </tr>
                       );
                     })}
-                    {filteredEndpoints.length === 0 && (
+                    {visibleEndpoints.length === 0 && (
                       <tr>
                         <td colSpan={showFoldLocal ? 11 : 8} className="empty-table-cell">
-                          No endpoints match &ldquo;{searchQuery}&rdquo;.
+                          No tests match &ldquo;{searchQuery}&rdquo;.
                         </td>
                       </tr>
                     )}
@@ -358,29 +388,40 @@ export function BenchmarkExplorerSection() {
                 </table>
               </div>
 
-              <div className="plate-foot-note mono">
-                {filteredEndpoints.length}/29 · ★ Holm-116 p &lt; 0.05 · Retro = post-release
+              <div className="plate-foot-note table-foot-flex mono">
+                <span>
+                  {visibleEndpoints.length} of {filteredEndpoints.length} tests · ★ strict p &lt; 0.05 (116 tests) · Post = scored after release
+                </span>
+                {!isFiltered && filteredEndpoints.length > COMPACT_ROW_COUNT && (
+                  <button
+                    type="button"
+                    className="table-expand-btn"
+                    onClick={() => setShowAllRows((v) => !v)}
+                  >
+                    {showAllRows ? `Top ${COMPACT_ROW_COUNT}` : `Show all ${filteredEndpoints.length}`}
+                  </button>
+                )}
               </div>
             </div>
           </div>
         )}
 
-        {/* ==================== TAB 2: PYTDC 5-SEED (10) ==================== */}
+        {/* ==================== TAB 2: PUBLIC 5-SEED (10) ==================== */}
         {activeTab === 'tdc5seed' && (
-          <div className="explorer-panel" role="tabpanel" aria-label="PyTDC 5-Seed (10)">
+          <div className="explorer-panel" role="tabpanel" aria-label="10 Public checks">
             <div className="tdc-compact-bar">
               <div className="plate-title-with-tip">
                 <span className="mono bold-ink">
-                  PyTDC admet_group · {tdc5.winsVsMatchedMaplight}/{tdc5.officialTaskCount} vs. matched MapLight
+                  Standard 5-seed public checks
                 </span>
                 <InfoTooltip
                   align="left"
-                  ariaLabel="Technical protocol for official 5-seed PyTDC runs"
-                  content={`Kept separate from clean 5-fold CV runs. Covers ${tdc5.officialTaskCount} selected tasks out of ${tdc5.totalOfficialAdmetGroupTasks} unmodified PyTDC admet_group tasks via evaluate_many() across 5 seeds. All ${DATA.meta.releaseArchives} prediction archives replay to max|Δ| = 0.0 from Release ${DATA.meta.releaseTag}.`}
+                  ariaLabel="How the 10 public benchmarks were run"
+                  content={`Kept separate from our cleaned tests, this table covers ${tdc5.officialTaskCount} standard tasks from the public Therapeutics Data Commons suite, each averaged across 5 random training seeds. All ${DATA.meta.releaseArchives} archived prediction files replay cleanly to zero difference.`}
                 />
               </div>
               <a href={RELEASE_URL} target="_blank" rel="noreferrer" className="inline-link mono">
-                Archives ↗
+                Download archives ↗
               </a>
             </div>
 
@@ -389,12 +430,12 @@ export function BenchmarkExplorerSection() {
                 <table className="editorial-table tdc5-table">
                   <thead>
                     <tr>
-                      <th>Task</th>
-                      <th className="num">PhysNet (5-seed)</th>
-                      <th className="num hide-mobile-col">4-Dec</th>
+                      <th>Public task</th>
+                      <th className="num">PhysNet</th>
+                      <th className="num hide-mobile-col">Exact (4 dec)</th>
                       <th className="num">MapLight</th>
-                      <th className="num hide-tablet-col">Phys-Only</th>
-                      <th className="hide-mobile-col">Published</th>
+                      <th className="num hide-tablet-col">Physics only</th>
+                      <th className="hide-mobile-col">Published leaders</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -404,14 +445,16 @@ export function BenchmarkExplorerSection() {
                         <tr key={task.tdcName}>
                           <td>
                             <div className="ep-name-wrap">
-                              <span className="ep-name mono">{task.tdcName}</span>
+                              <span className="ep-name mono">{task.tdcName.replace(/_/g, ' ')}</span>
                               <span className="ep-meta-badges">
-                                <span className="mono metric-pill">{task.metric}</span>
+                                <span className="mono metric-pill" title={task.metric}>
+                                  {plainMetric(task.metric)}
+                                </span>
                                 {task.noLeadNote && (
                                   <InfoTooltip
                                     align="left"
-                                    ariaLabel="Published comparison note for Clearance_Microsome_AZ"
-                                    content={`PhysNet (${task.evalFull[0].toFixed(3)} ± ${task.evalFull[1].toFixed(3)}) beats matched 5-seed MapLight GBDT (${task.evalMaplight[0].toFixed(3)} ± ${task.evalMaplight[1].toFixed(3)}) and trails published MapLight+GNN (0.630).`}
+                                    ariaLabel="Published comparison note for liver microsome clearance"
+                                    content={`PhysNet (${task.evalFull[0].toFixed(3)} ± ${task.evalFull[1].toFixed(3)}) beats our matched five-seed MapLight baseline (${task.evalMaplight[0].toFixed(3)} ± ${task.evalMaplight[1].toFixed(3)}), though it trails a published graph neural network (0.630).`}
                                   />
                                 )}
                               </span>
@@ -438,14 +481,14 @@ export function BenchmarkExplorerSection() {
 
                     <tr className="ablation-divider-row">
                       <td colSpan={6} className="mono">
-                        Separated leak-free ablation
+                        Separate leak-cleaned check
                       </td>
                     </tr>
                     <tr className="ablation-clean-row">
                       <td>
                         <div className="ep-name-wrap">
-                          <span className="ep-name mono">hERG (clean train/val)</span>
-                          <span className="mono metric-pill">AUROC</span>
+                          <span className="ep-name mono">hERG (duplicates removed)</span>
+                          <span className="mono metric-pill" title="AUROC">Rank</span>
                         </div>
                       </td>
                       <td className="num mono cobalt-val bold">
@@ -472,25 +515,22 @@ export function BenchmarkExplorerSection() {
           </div>
         )}
 
-        {/* ==================== TAB 3: 3D PHYSICS (6 PDBs) ==================== */}
+        {/* ==================== TAB 3: 3D PHYSICS ==================== */}
         {activeTab === 'physics6' && (
-          <div className="explorer-panel" role="tabpanel" aria-label="3D Physics (6 PDBs)">
-            {/* 3 Scale Cards */}
+          <div className="explorer-panel" role="tabpanel" aria-label="3D physics">
             <div className="scale-cards-grid">
               <div className="plate scale-card">
                 <div className="step-icon-head">
                   <StepShapeSvg />
                   <InfoTooltip
                     align="right"
-                    ariaLabel="Technical details on 2D/3D descriptors"
-                    content={`144 2D/3D chemistry and pharmacophore descriptors via RDKit ETKDGv3 + MMFF94s 3D conformers. Converged on ${phys.descriptors2d3d.converged3d.toLocaleString()} of ${phys.descriptors2d3d.totalMolecules.toLocaleString()} unique molecules (${phys.descriptors2d3d.convergencePct.toFixed(2)}%).`}
+                    ariaLabel="Details on 2D and 3D shape measurements"
+                    content={`144 molecular shape and chemical-group measurements generated in 3D from each drug's formula. Valid 3D shapes succeeded on ${phys.descriptors2d3d.converged3d.toLocaleString()} of ${phys.descriptors2d3d.totalMolecules.toLocaleString()} unique drugs (${phys.descriptors2d3d.convergencePct.toFixed(2)}%).`}
                   />
                 </div>
-                <h3 className="step-title">2D/3D Descriptors</h3>
-                <div className="scale-big mono">{phys.descriptors2d3d.featureCount} features</div>
-                <p className="scale-desc mono">
-                  {phys.descriptors2d3d.convergencePct.toFixed(2)}% of{' '}
-                  {phys.descriptors2d3d.totalMolecules.toLocaleString()}
+                <h3 className="step-title">3D Shape</h3>
+                <p className="scale-desc">
+                  Measures molecular size, flexibility, polar surface area, and fat-versus-water balance in 3D.
                 </p>
               </div>
 
@@ -499,14 +539,13 @@ export function BenchmarkExplorerSection() {
                   <StepElectronSvg />
                   <InfoTooltip
                     align="right"
-                    ariaLabel="Technical details on GFN2-xTB quantum features"
-                    content={`28 semi-empirical quantum mechanics features via ${phys.quantumXtb.version} (HOMO/LUMO gap, Fukui reactivity indices, dipole, solvation energy). Converged on ${phys.quantumXtb.converged.toLocaleString()} of ${phys.quantumXtb.totalMolecules.toLocaleString()} core-suite molecules (${phys.quantumXtb.convergencePct.toFixed(2)}%).`}
+                    ariaLabel="Details on quantum electron calculations"
+                    content="Fast quantum-chemistry calculations capture electron energy gaps, reactive hotspots, charge polarity, and water solubility energy."
                   />
                 </div>
-                <h3 className="step-title">GFN2-xTB Quantum</h3>
-                <div className="scale-big mono cobalt-val">{phys.quantumXtb.featureCount} features</div>
-                <p className="scale-desc mono">
-                  {phys.quantumXtb.convergencePct.toFixed(2)}% of {phys.quantumXtb.totalMolecules.toLocaleString()}
+                <h3 className="step-title">Quantum Electrons</h3>
+                <p className="scale-desc">
+                  Captures electron energy gaps, partial charges, and reactive sites across each molecule.
                 </p>
               </div>
 
@@ -515,19 +554,17 @@ export function BenchmarkExplorerSection() {
                   <StepProteinDockSvg />
                   <InfoTooltip
                     align="right"
-                    ariaLabel="Technical details on AutoDock Vina docking"
-                    content={`${phys.vinaDocking.version} 3D rigid-pocket docking across ${phys.vinaDocking.proteinCount} human crystal/cryo-EM structures: ${phys.vinaDocking.totalConverged.toLocaleString()} of ${phys.vinaDocking.totalAttempts.toLocaleString()} poses converged (${phys.vinaDocking.convergencePct.toFixed(2)}%).`}
+                    ariaLabel="Details on 3D protein pocket docking"
+                    content="Fits each molecule's 3D shape into six experimental human protein structures—covering one heart channel, four liver enzymes, and one liver sensor."
                   />
                 </div>
-                <h3 className="step-title">AutoDock Vina</h3>
-                <div className="scale-big mono pine-val">{phys.vinaDocking.totalConverged.toLocaleString()} poses</div>
-                <p className="scale-desc mono">
-                  {phys.vinaDocking.convergencePct.toFixed(2)}% · 6 PDBs
+                <h3 className="step-title">Protein Docking</h3>
+                <p className="scale-desc">
+                  Tests how each 3D molecule fits inside six human heart and liver protein pockets.
                 </p>
               </div>
             </div>
 
-            {/* 6 Human Protein Cards */}
             <div className="protein-grid">
               {phys.proteins.map((prot) => {
                 const plain = PROTEIN_PLAIN_ROLES[prot.pdb];
@@ -538,77 +575,90 @@ export function BenchmarkExplorerSection() {
                         <span className="pdb-badge mono">PDB {prot.pdb}</span>
                         <span className="protein-method mono">{prot.method}</span>
                       </div>
-                      <span className="mono pine-val conv-tag">{prot.convergencePct.toFixed(1)}%</span>
                     </div>
                     <h3 className="protein-name">{plain ? plain.plainName : prot.name}</h3>
                     <p className="protein-pocket">{plain ? plain.plainPocket : prot.pocketNotes}</p>
                     <div className="protein-signal-box">
                       <div className="mini-kpi-head-row">
-                        <span className="mini-kpi-label mono">ZERO-SHOT</span>
+                        <span className="mini-kpi-label mono">PHYSICS SIGNAL</span>
                         <InfoTooltip
                           align="right"
-                          ariaLabel={`Zero-shot physics signal for PDB ${prot.pdb}`}
-                          content={`${prot.name} (${prot.pocketNotes}). Converged ${prot.converged.toLocaleString()}/${prot.attempts.toLocaleString()} poses. Two-sided p = ${prot.pValue}.`}
+                          ariaLabel={`Standalone physics signal for ${plain ? plain.plainName : prot.name}`}
+                          content={`${plain ? plain.tooltipNote : prot.zeroShotStat} Docked ${prot.converged.toLocaleString()} of ${prot.attempts.toLocaleString()} drug shapes into human PDB ${prot.pdb} (p = ${prot.pValue}).`}
                         />
                       </div>
-                      <div className="protein-stat mono">{prot.zeroShotStat}</div>
+                      <div className="protein-stat mono">
+                        {plain ? plain.shortSignal : prot.zeroShotStat.replace(/\bTest AUROC\b/g, 'Rank')}
+                      </div>
                     </div>
                   </div>
                 );
               })}
             </div>
 
-            {/* Controlled Physics Lift + Negative Results */}
             <div className="ablation-limits-grid">
               <div className="plate neural-lift-plate">
                 <div className="plate-head-row">
-                  <h3 className="plate-title">Physics feature ablation</h3>
+                  <h3 className="plate-title">Why adding 3D physics helps</h3>
                 </div>
-                <div className="neural-lift-pair">
-                  <div className="neural-lift-box">
-                    <span className="mini-kpi-label mono">CHEMELEON + PHYSICS</span>
-                    <div className="neural-lift-val mono pine-val">
-                      {stats.controlledNeuralAblations.chemeleonPhysWins}/{stats.controlledNeuralAblations.totalEndpoints}
+                <div className="neg-list">
+                  <div className="neg-item" style={{ background: 'var(--color-pine-tint)', borderColor: 'var(--color-pine-border)' }}>
+                    <div className="neg-item-head" style={{ color: 'var(--color-pine)' }}>
+                      <strong>Complements 2D chemical graphs</strong>
                     </div>
-                    <div className="neural-lift-sub mono">
-                      {stats.controlledNeuralAblations.chemeleonPhysSuiteWins}/
-                      {stats.controlledNeuralAblations.totalSuites} suites
-                    </div>
+                    <p>
+                      Standard graph and neural models read flat bond diagrams, which miss 3D pocket shape and charge balance. Adding 3D physical features gives them direct binding clues.
+                    </p>
                   </div>
-                  <div className="neural-lift-box">
-                    <span className="mini-kpi-label mono">MULTI-FM + PHYSICS</span>
-                    <div className="neural-lift-val mono pine-val">
-                      {stats.controlledNeuralAblations.fmPhysWins}/{stats.controlledNeuralAblations.totalEndpoints}
+                  <div className="neg-item" style={{ background: 'var(--color-pine-tint)', borderColor: 'var(--color-pine-border)' }}>
+                    <div className="neg-item-head" style={{ color: 'var(--color-pine)' }}>
+                      <strong>Transfers to unfamiliar chemical families</strong>
                     </div>
-                    <div className="neural-lift-sub mono">vs. pure architecture</div>
+                    <p>
+                      Physical forces like fat-water balance, acidity, and pocket fit follow the same chemistry even on brand-new molecules not seen during training.
+                    </p>
+                  </div>
+                  <div className="neg-item" style={{ background: 'var(--color-pine-tint)', borderColor: 'var(--color-pine-border)' }}>
+                    <div className="neg-item-head" style={{ color: 'var(--color-pine)' }}>
+                      <strong>3D mirror-image handedness separates stereoisomers</strong>
+                    </div>
+                    <p>
+                      Distance-only 3D shapes treat left- and right-handed mirror drugs identically (100% overlap across 393 stereoisomer pairs). Adding parity-odd 3D chiral scores separates 82.7% of mirror pairs and cuts held-out mouse liver-clearance (MLM CLint) error by 2.28% (0.921 → 0.900 MAE across 284 pairs).
+                    </p>
                   </div>
                 </div>
               </div>
 
               <div className="plate negative-results-plate">
                 <div className="plate-head-row">
-                  <h3 className="plate-title">Negative results</h3>
+                  <h3 className="plate-title">Where physics fell short</h3>
                 </div>
                 <div className="neg-list">
                   <div className="neg-item">
                     <div className="neg-item-head">
-                      <strong>CYP3A4_TDI global QM (n = {phys.negativeResults.cyp3a4TdiQm.n})</strong>
+                      <strong>Delayed liver-block quantum test ({phys.negativeResults.cyp3a4TdiQm.n} drugs)</strong>
                     </div>
                     <p className="mono">
-                      xTB AUROC {phys.negativeResults.cyp3a4TdiQm.gapAuroc.toFixed(4)}–
-                      {phys.negativeResults.cyp3a4TdiQm.gSolvAuroc.toFixed(4)} · alerts{' '}
-                      {phys.negativeResults.cyp3a4TdiQm.alertsAuroc.toFixed(4)}
+                      Quantum rank {phys.negativeResults.cyp3a4TdiQm.gapAuroc.toFixed(3)}–
+                      {phys.negativeResults.cyp3a4TdiQm.gSolvAuroc.toFixed(3)} · local alerts{' '}
+                      {phys.negativeResults.cyp3a4TdiQm.alertsAuroc.toFixed(3)}
                     </p>
                   </div>
                   <div className="neg-item">
                     <div className="neg-item-head">
-                      <strong>SiriusT3 external pKa rules</strong>
+                      <strong>Fast acidity (pKa) rules on new ring drugs</strong>
                     </div>
                     <p className="mono">
-                      Bases MAE {phys.negativeResults.siriusT3Pka.basesMae.toFixed(3)} (n ={' '}
-                      {phys.negativeResults.siriusT3Pka.nBases}) · Acids MAE{' '}
-                      {phys.negativeResults.siriusT3Pka.acidsMae.toFixed(3)} (n ={' '}
-                      {phys.negativeResults.siriusT3Pka.nAcids})
+                      Bases error {phys.negativeResults.siriusT3Pka.basesMae.toFixed(2)} ({phys.negativeResults.siriusT3Pka.nBases} drugs) · Acids{' '}
+                      {phys.negativeResults.siriusT3Pka.acidsMae.toFixed(2)} ({phys.negativeResults.siriusT3Pka.nAcids} drugs)
+                    </p>
+                  </div>
+                  <div className="neg-item">
+                    <div className="neg-item-head">
+                      <strong>Uncertainty blending on fat-water balance (LogD)</strong>
+                    </div>
+                    <p className="mono">
+                      Inverse-variance blending adds +0.07% on held-out LogD — modest because 3D lipophilicity features already saturate well.
                     </p>
                   </div>
                 </div>

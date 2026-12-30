@@ -7,11 +7,11 @@ import {
   ORCID_URL,
   PYPI_URL,
   RELEASE_URL,
-  RESEARCH_HUB_URL,
   type OpenAdmetData,
 } from '../data/types.ts';
-import { BookIcon, CheckIcon, ClipboardIcon, DocIcon, GitHubIcon, GridIcon } from './Icons.tsx';
+import { BookIcon, CheckIcon, ClipboardIcon, DocIcon, GitHubIcon } from './Icons.tsx';
 import { InfoTooltip } from './InfoTooltip.tsx';
+import { FooterSuiteNav } from './ProjectSwitcher.tsx';
 
 const DATA = rawData as unknown as OpenAdmetData;
 
@@ -40,12 +40,12 @@ const REPLAY_VENV_SNIPPET = [
 const CODE_TABS: Record<CodeTab, { label: string; meta: string; code: string }> = {
   uv: {
     label: 'uv',
-    meta: 'Python 3.11–3.13',
+    meta: 'Py 3.11+',
     code: 'uv add openadmet-physics',
   },
   pip: {
     label: 'pip',
-    meta: 'Python 3.11–3.13',
+    meta: 'Py 3.11+',
     code: 'pip install openadmet-physics',
   },
   python: {
@@ -54,7 +54,7 @@ const CODE_TABS: Record<CodeTab, { label: string; meta: string; code: string }> 
     code: PYTHON_EXAMPLE,
   },
   cli: {
-    label: 'CLI inspect',
+    label: 'CLI',
     meta: 'Clone + inspect',
     code: [
       'git clone https://github.com/ChimdinduDenalexOrakwue/openadmet-physics.git && cd openadmet-physics',
@@ -62,8 +62,8 @@ const CODE_TABS: Record<CodeTab, { label: string; meta: string; code: string }> 
     ].join('\n'),
   },
   replay: {
-    label: 'Full replay',
-    meta: 'Python 3.11 / 3.12 · v0.1.0-tdc-5seed',
+    label: 'Replay',
+    meta: 'Python 3.11 / 3.12',
     code: REPLAY_VENV_SNIPPET,
   },
 };
@@ -111,11 +111,10 @@ export function QuickstartAndFooter() {
                 Run locally{' '}
                 <InfoTooltip
                   ariaLabel="Python version note for install and full replay"
-                  content="The core openadmet-physics package runs on Python 3.11–3.13. Running `openadmet-physics inspect` reads results/benchmark_summary.json from a clone of the repository. Use Python 3.11 or 3.12 for the v0.1.0-tdc-5seed PyTDC replay, since PyTDC does not support 3.13 yet."
+                  content="The openadmet-physics package runs on Python 3.11 to 3.13. To inspect saved benchmark summaries from the command line, clone the code repository first. For the five-seed public benchmark replay, use Python 3.11 or 3.12 because PyTDC does not support 3.13 yet."
                 />
               </h2>
             </div>
-            <span className="plate-meta mono">MIT · PyPI</span>
           </div>
 
           <div className="console-box">
@@ -157,7 +156,6 @@ export function QuickstartAndFooter() {
         </div>
       </section>
 
-      {/* Collapsible <details> Drawers */}
       <section className="drawers-section">
         <div className="container drawers-stack">
           <details className="drawer-card">
@@ -170,38 +168,41 @@ export function QuickstartAndFooter() {
             <div className="drawer-body">
               <div className="details-grid">
                 <div>
-                  <div className="glossary-term">Five-Pillar Out-of-Fold Blend</div>
+                  <div className="glossary-term">Five-Model Blend</div>
                   <div className="glossary-def">
-                    OpenADMET-PhysNet blends five model families using out-of-fold validation weights only, with zero
-                    external lab-assay pretraining: (1) Physics + xTB + Vina CatBoost, (2) MapLight + Physics GBDTs,
-                    (3) Smooth Dense models, (4) Multi-FM ResMLP, and (5) CheMeleon D-MPNN.
+                    OpenADMET-PhysNet combines five distinct model families—physics-driven trees, fingerprint trees,
+                    smooth kernel models, a multi-model neural network, and a molecular graph network. Blending weights
+                    are tuned strictly on held-out validation splits, with no outside lab-assay pretraining.
                   </div>
                 </div>
                 <div>
-                  <div className="glossary-term">Transductive vs. Strictly Fold-Local SVD &amp; Hill Refit</div>
+                  <div className="glossary-term">Strict Fold-by-Fold Verification</div>
                   <div className="glossary-def">
-                    Primary archived tree and kernel pillars used unsupervised 288-d TruncatedSVD fit on all 48,261
-                    unlabeled molecules (zero test labels). Refitting SVD, keep_fp masks, Hill curves, and xTB/Vina
-                    gating strictly per training fold gives dir-norm median Δ +0.0004 (20/29 ≥ archive; raw median
-                    −0.0003; fold-local Hill CYP Macro MAE 0.6655 with CYP2D6 = 0.8192) and keeps headline wins
-                    unchanged (28/28/27/23; 28/29 vs. fold-local MapLight).
+                    Our main tree and kernel models compressed unlabeled chemical features across all 48,261 molecules
+                    without ever seeing test answers. To confirm that step gave no unfair advantage, we refitted every
+                    compression step, dose curve, and physics filter strictly inside each training fold. Accuracy stayed
+                    virtually identical (median shift +0.0004, matching or beating the main run on 20 of 29 tests, with
+                    liver-enzyme error at 0.6655 and CYP2D6 at 0.8192) and preserved all headline wins (28 of 29 against
+                    the same strict tree baseline).
                   </div>
                 </div>
                 <div>
-                  <div className="glossary-term">Scaffold-Cluster &amp; Series Multiplicity</div>
+                  <div className="glossary-term">Testing Across Chemical Families</div>
                   <div className="glossary-def">
-                    Under Bemis–Murcko scaffold-cluster 5,000-bootstrap resampling, PhysNet keeps 24/16/15/16 nominal
-                    wins and 15/10/8/7 global Holm–Bonferroni(116) wins vs. Morgan, CheMeleon, MapLight, and Multi-FM.
-                    On OpenADMET Butina 0.60 series clusters, it wins 15/16 vs. Morgan, CheMeleon, and MapLight.
+                    Real drug discovery tests brand-new chemical families, so we also resampled entire molecular core
+                    groups 5,000 times. OpenADMET-PhysNet keeps 15, 10, 8, and 7 statistically strict wins (corrected
+                    across all 116 comparisons) against Morgan trees, CheMeleon graph nets, MapLight trees, and the
+                    neural network, plus 15 of 16 wins across clustered drug series.
                   </div>
                 </div>
                 <div>
-                  <div className="glossary-term">Three-Stage Chemical Deduplication (143 Total / 67 Stage-3)</div>
+                  <div className="glossary-term">Three-Stage Duplicate Cleaning (143 Rows)</div>
                   <div className="glossary-def">
-                    Stage 1 (canonical SMILES, 12 rows), Stage 2 (neutralized stereo-free connectivity, 64 rows), and
-                    Stage 3 (InChIKey-14 tautomer/charge core, 67 rows across 6 TDC splits: hERG_Karim 59, CYP2D6 2,
-                    CYP3A4 2, CYP2C19 2, CYP2C9 1, hERG 1; 59 global keys; 0/67 heavy-atom mismatches). All 143 removed
-                    training rows span 7 TDC splits; 0 official test rows were modified.
+                    We screened for hidden train-to-test overlaps in three stages: 12 exact text matches after salt
+                    removal, 64 salt or 3D-shape copies, and 67 shifted hydrogen or charge matches sharing the same
+                    14-character chemical core across 6 public datasets (59 in hERG_Karim, 2 each in CYP2D6, CYP3A4, and
+                    CYP2C19, and 1 each in CYP2C9 and hERG, with zero heavy-atom mismatches). All 143 removed rows came
+                    from training sets across 7 datasets, leaving every official test set untouched.
                   </div>
                 </div>
               </div>
@@ -218,36 +219,39 @@ export function QuickstartAndFooter() {
             <div className="drawer-body">
               <div className="details-grid">
                 <div>
-                  <div className="glossary-term">Clearance_Microsome_AZ Public Leaderboard</div>
+                  <div className="glossary-term">One Public Clearance Benchmark</div>
                   <div className="glossary-def">
-                    On unmodified 5-seed PyTDC Clearance_Microsome_AZ, PhysNet Full (0.623 ± 0.013) beats matched
-                    5-seed MapLight GBDT (0.613 ± 0.014) and trails published MapLight+GNN (0.630).
+                    On the standard five-seed liver microsome clearance benchmark (Clearance_Microsome_AZ), PhysNet
+                    (0.623 ± 0.013) beats our matched tree baseline (0.613 ± 0.014) but trails a published graph neural
+                    network (0.630).
                   </div>
                 </div>
                 <div>
-                  <div className="glossary-term">CYP_TDI Putative-Negative Dependence</div>
+                  <div className="glossary-term">Reliance on Estimated Non-Blockers in Delayed Tests</div>
                   <div className="glossary-def">
-                    In CYP_TDI, tagging unmeasured primary-screen non-binders as label 0 at unit weight wᵢ = 1.0 drives
-                    the CYP2D6_is_TDI gain (MA-MCC 0.3263). Trained on measured labels only, PhysNet Full drops to
-                    0.2266 (below Morgan LGBM 0.2930).
+                    In delayed liver blocking (CYP_TDI), labeling unmeasured quick-screen non-blockers as inactive at
+                    full weight drives most of the gain on CYP2D6 (average balance score 0.3263). Trained only on
+                    directly measured drugs, PhysNet drops to 0.2266—below a simpler Morgan tree baseline (0.2930).
                   </div>
                 </div>
                 <div>
-                  <div className="glossary-term">Small Splits &amp; Rigid Protein Pockets</div>
+                  <div className="glossary-term">Small Datasets &amp; Rigid Protein Pockets</div>
                   <div className="glossary-def">
-                    On small TDC splits (CYP2C9_Substrate, CYP3A4_Substrate, hERG), PhysNet sits within bootstrap error
-                    bars of MapLight or Multi-FM. AutoDock Vina holds protein pockets rigid, missing flexible loop
-                    shifts and covalent heme Fe–N bonds.
+                    On smaller public datasets (CYP2C9 substrate, CYP3A4 substrate, and hERG), PhysNet lands within
+                    statistical error bars of strong tree or neural baselines. AutoDock Vina also treats protein pockets
+                    as rigid shapes, so it cannot model flexible protein loops or direct iron-bond chemistry inside
+                    liver enzymes.
                   </div>
                 </div>
                 <div>
-                  <div className="glossary-term">Global QM &amp; Rule-Based pKa Negative Results</div>
+                  <div className="glossary-term">Where Quantum Scores &amp; Acidity Rules Fell Short</div>
                   <div className="glossary-def">
-                    On CYP3A4_TDI (n = {cyp3a4TdiQm.n}, {cyp3a4TdiQm.nPos} positives), global GFN2-xTB features flip
-                    direction (AUROC {qmMinAuroc.toFixed(4)}–{qmMaxAuroc.toFixed(4)}; local alerts{' '}
-                    {cyp3a4TdiQm.alertsAuroc.toFixed(4)}). On external SiriusT3 heterocycles, fast Hammett acidity rules
-                    degrade: bases MAE {siriusT3Pka.basesMae.toFixed(3)} (n = {siriusT3Pka.nBases}), acids MAE{' '}
-                    {siriusT3Pka.acidsMae.toFixed(3)} (n = {siriusT3Pka.nAcids}).
+                    On delayed CYP3A4 liver blocking (n = {cyp3a4TdiQm.n}, {cyp3a4TdiQm.nPos} active drugs),
+                    whole-molecule quantum scores did not rank blockers well on their own (ranking accuracy{' '}
+                    {qmMinAuroc.toFixed(4)}–{qmMaxAuroc.toFixed(4)}, compared with {cyp3a4TdiQm.alertsAuroc.toFixed(4)}{' '}
+                    for local chemical alerts). On external acidity tests with complex ring drugs, fast rule-based pKa
+                    estimates also lost accuracy: bases error {siriusT3Pka.basesMae.toFixed(3)} ({siriusT3Pka.nBases}{' '}
+                    drugs) and acids error {siriusT3Pka.acidsMae.toFixed(3)} ({siriusT3Pka.nAcids} drugs).
                   </div>
                 </div>
               </div>
@@ -278,41 +282,43 @@ export function QuickstartAndFooter() {
 
       <footer className="site-footer">
         <div className="container">
-          <div className="footer-top-row">
-            <div className="footer-author-block">
-              <span className="footer-author-name">Chimdindu Denalex Orakwue</span>
-              <span className="footer-dot" aria-hidden="true">·</span>
-              <a href={ORCID_URL} target="_blank" rel="noreferrer" className="footer-mono-link mono">
-                ORCID 0009-0003-9851-042X
-              </a>
-              <span className="footer-dot" aria-hidden="true">·</span>
-              <span className="footer-license mono">MIT / CC BY 4.0</span>
-            </div>
+          <FooterSuiteNav currentId="openadmet" />
 
-            <div className="footer-links-row">
-              <a href={CONCEPT_DOI_URL} target="_blank" rel="noreferrer" className="footer-icon-link">
-                <DocIcon color="currentColor" />
-                <span className="mono">DOI 10.5281/zenodo.24733473</span>
-              </a>
-              <span className="footer-vrule" aria-hidden="true" />
-              <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="footer-icon-link">
-                <GitHubIcon />
-                <span>GitHub</span>
-              </a>
-              <span className="footer-vrule" aria-hidden="true" />
-              <a href={PYPI_URL} target="_blank" rel="noreferrer" className="footer-icon-link">
-                <span>PyPI</span>
-              </a>
-              <span className="footer-vrule" aria-hidden="true" />
-              <a href={RELEASE_URL} target="_blank" rel="noreferrer" className="footer-icon-link">
-                <span className="mono">v0.1.0-tdc-5seed</span>
-              </a>
-              <span className="footer-vrule" aria-hidden="true" />
-              <a href={RESEARCH_HUB_URL} target="_blank" rel="noreferrer" className="footer-icon-link">
-                <GridIcon color="currentColor" />
-                <span>Hub</span>
-              </a>
-            </div>
+          <div className="footer-links-row">
+            <a
+              href={CONCEPT_DOI_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="footer-icon-link"
+              title="DOI 10.5281/zenodo.24733473"
+            >
+              <DocIcon color="currentColor" />
+              <span>Paper</span>
+            </a>
+            <span className="footer-vrule" aria-hidden="true" />
+            <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="footer-icon-link">
+              <GitHubIcon />
+              <span>GitHub</span>
+            </a>
+            <span className="footer-vrule" aria-hidden="true" />
+            <a href={PYPI_URL} target="_blank" rel="noreferrer" className="footer-icon-link">
+              <span>PyPI</span>
+            </a>
+            <span className="footer-vrule" aria-hidden="true" />
+            <a href={RELEASE_URL} target="_blank" rel="noreferrer" className="footer-icon-link">
+              <span>Archive</span>
+            </a>
+            <span className="footer-vrule" aria-hidden="true" />
+            <a
+              href={ORCID_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="footer-icon-link"
+              aria-label="Denalex Orakwue ORCID 0009-0003-9851-042X"
+              title="ORCID 0009-0003-9851-042X"
+            >
+              <span>Denalex Orakwue</span>
+            </a>
           </div>
         </div>
       </footer>

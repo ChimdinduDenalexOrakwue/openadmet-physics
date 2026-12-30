@@ -2,6 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { InfoIcon } from './Icons.tsx';
 
+const TOOLTIP_OPEN_EVENT = 'openadmet-info-tooltip-open';
+
 interface InfoTooltipProps {
   content: string;
   ariaLabel: string;
@@ -28,6 +30,27 @@ export function InfoTooltip({
   const tipId = useId();
 
   const open = hovered || focused || pinned;
+
+  const broadcastOpen = () => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(TOOLTIP_OPEN_EVENT, { detail: tipId }));
+    }
+  };
+
+  useEffect(() => {
+    const handleOtherOpen = (e: Event) => {
+      const ce = e as CustomEvent<string>;
+      if (ce.detail !== tipId) {
+        setPinned(false);
+        setHovered(false);
+        setFocused(false);
+      }
+    };
+    window.addEventListener(TOOLTIP_OPEN_EVENT, handleOtherOpen);
+    return () => {
+      window.removeEventListener(TOOLTIP_OPEN_EVENT, handleOtherOpen);
+    };
+  }, [tipId]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -142,14 +165,20 @@ export function InfoTooltip({
     <span
       ref={wrapRef}
       className="info-popover-wrap"
-      onMouseEnter={() => setHovered(true)}
+      onMouseEnter={() => {
+        broadcastOpen();
+        setHovered(true);
+      }}
       onMouseLeave={(e) => {
         const next = e.relatedTarget as Node | null;
         if (!popoverRef.current?.contains(next)) {
           setHovered(false);
         }
       }}
-      onFocus={() => setFocused(true)}
+      onFocus={() => {
+        broadcastOpen();
+        setFocused(true);
+      }}
       onBlur={(e) => {
         const next = e.relatedTarget as Node | null;
         if (!wrapRef.current?.contains(next) && !popoverRef.current?.contains(next)) {
@@ -171,6 +200,7 @@ export function InfoTooltip({
             setHovered(false);
             setFocused(false);
           } else {
+            broadcastOpen();
             setPinned(true);
           }
         }}

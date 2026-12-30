@@ -1,4 +1,4 @@
-export const RESEARCH_HUB_URL = 'https://denalex-computational-science.pages.dev';
+export const RESEARCH_HUB_URL = 'https://denalex-computational-science.pages.dev/';
 export const GITHUB_URL = 'https://github.com/ChimdinduDenalexOrakwue/openadmet-physics';
 export const PYPI_URL = 'https://pypi.org/project/openadmet-physics/';
 export const RELEASE_URL =
@@ -387,51 +387,51 @@ export const GLOSSARY_ITEMS: ReadonlyArray<{ term: string; definition: string }>
   {
     term: 'ADMET',
     definition:
-      'Stands for Absorption, Distribution, Metabolism, Excretion, and Toxicity. It tracks how a drug moves through the body and if it causes harm.',
+      'Short for Absorption, Distribution, Metabolism, Excretion, and Toxicity—the five key checks for how a medicine moves through the body and whether it causes harm.',
   },
   {
     term: 'SMILES',
     definition:
-      'A short text code that writes a molecule as letters and symbols. One drug can have more than one valid SMILES string.',
+      'A compact text code that writes a molecule using letters and symbols. Because atoms can be ordered differently, the same drug can have more than one valid SMILES text.',
   },
   {
-    term: 'Tautomer & InChIKey-14',
+    term: 'Tautomer & Core ID (InChIKey-14)',
     definition:
-      'In water, a single hydrogen atom can hop to a nearby atom, creating a tautomer. The first 14 letters of an InChIKey stay the same even when that hydrogen moves.',
+      'In water, a single hydrogen atom can hop to a neighboring atom, changing the drug\'s text code. The first 14 letters of its InChIKey stay identical even when that hydrogen moves.',
   },
   {
-    term: 'CYP450 & TDI',
+    term: 'Liver Enzymes (CYP450 & TDI)',
     definition:
-      'Liver enzymes (like CYP3A4 or CYP2D6) that break down most medicines. Blocking them directly or over time (TDI) can cause unsafe drug buildup.',
+      'Liver proteins (like CYP3A4 and CYP2D6) that break down most medicines. Blocking them right away—or shutting them down over time (TDI)—can cause unsafe drug buildup.',
   },
   {
-    term: 'hERG & DILI',
+    term: 'Heart Channel (hERG) & Liver Injury (DILI)',
     definition:
-      'hERG is a heart channel that keeps your heartbeat steady. DILI means drug-induced liver injury. Both are key early safety checks.',
+      'hERG is a potassium channel that keeps your heartbeat steady; blocking it risks dangerous heart rhythms. DILI stands for drug-induced liver injury. Both are vital early safety screens.',
   },
   {
-    term: 'pIC50 & Hill Curve',
+    term: 'Blocking Strength (pIC50) & Dose Curve',
     definition:
-      'pIC50 measures how strongly a drug blocks an enzyme (higher means stronger). A Hill curve turns a one-dose lab readout into an estimated pIC50.',
+      'pIC50 measures how strongly a drug blocks an enzyme (higher means stronger). A Hill dose curve converts a quick one-dose lab readout into an estimated pIC50.',
   },
   {
-    term: 'MAE & ST-RAE',
+    term: 'Prediction Error (MAE)',
     definition:
-      'Mean Absolute Error (MAE) is average prediction miss (lower is better). ST-RAE scales error against test noise and assay spread.',
+      'Mean Absolute Error (MAE) is the average size of a model\'s prediction misses, where lower is better. Noise-scaled error compares those misses against typical lab spread.',
   },
   {
-    term: 'AUROC, AUPRC & MCC',
+    term: 'Ranking & Balance Scores (AUROC, AUPRC, MCC)',
     definition:
-      'Classification scores (higher is better). AUROC and AUPRC check ranking quality. MCC checks binary balance when positive hits are rare.',
+      'Scores for yes/no safety tests (higher is better). AUROC and AUPRC measure how accurately the model ranks risky compounds above low-risk ones, while MCC checks overall balance when active hits are rare.',
   },
   {
-    term: 'GFN2-xTB & AutoDock Vina',
+    term: 'Quantum Chemistry & 3D Protein Docking',
     definition:
-      'GFN2-xTB runs fast quantum physics for electron energy and reactivity. AutoDock Vina fits 3D drug shapes into human protein pockets.',
+      'GFN2-xTB runs fast quantum calculations of electron energy and water solubility. AutoDock Vina fits each drug\'s 3D shape into real human protein pockets.',
   },
   {
-    term: 'Holm–Bonferroni (116)',
+    term: 'Strict Multiple-Test Correction',
     definition:
-      'A strict stats check that adjusts p-values across all 116 paired tests at once so random lucky wins do not pass as real.',
+      'The Holm–Bonferroni method tightens p-value cutoffs across all 116 paired tests at once so lucky random wins do not pass as real improvements.',
   },
 ];

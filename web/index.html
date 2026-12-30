@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="google-site-verification" content="U-E8xKVDxbhBj_RisvpPZyOuj7DyT2pfe4CWHTujunQ" />
-    <title>OpenADMET-PhysNet — Drug Safety AI &amp; 3D Physics Explorer</title>
+    <title>OpenADMET-PhysNet — Drug Safety &amp; 3D Physics Explorer</title>
     <meta
       name="description"
-      content="Spot unsafe drugs before lab tests. Removes 143 train leaks across 7 TDC splits, cuts liver-enzyme error with Hill calibration, and wins 28/29 drug safety benchmarks."
+      content="Spot unsafe drugs before lab tests. Removes 143 hidden duplicate drugs from training data, restores weak liver-enzyme blockers with dose curves, and models 3D protein fit across 29 safety tests."
     />
     <meta
       name="robots"
@@ -15,30 +15,30 @@
     />
     <link rel="canonical" href="https://openadmet-physics.pages.dev/" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="OpenADMET-PhysNet — Drug Safety AI &amp; 3D Physics Explorer" />
+    <meta property="og:site_name" content="OpenADMET-PhysNet — Drug Safety &amp; 3D Physics Explorer" />
     <meta property="og:url" content="https://openadmet-physics.pages.dev/" />
-    <meta property="og:title" content="OpenADMET-PhysNet — Drug Safety AI &amp; 3D Physics Explorer" />
+    <meta property="og:title" content="OpenADMET-PhysNet — Drug Safety &amp; 3D Physics Explorer" />
     <meta
       property="og:description"
-      content="Tautomer-clean drug safety benchmarks, Hill-calibrated CYP curves (-32.6% error, fold-local MAE 0.6655), and 3D human protein docking across 29 endpoints and 48,261 drugs."
+      content="Duplicate-free drug safety benchmarks, dose-curve calibration for weak liver-enzyme blockers (cutting error by 32.6%), and 3D human protein docking across 29 safety tests and 48,261 drugs."
     />
     <meta property="og:image" content="https://openadmet-physics.pages.dev/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="OpenADMET-PhysNet explorer showing 143 removed hidden duplicate drugs, Hill primary-screen calibration, and 28 of 29 drug safety benchmark wins."
+      content="OpenADMET-PhysNet explorer showing 143 removed hidden duplicate drugs, weak-blocker dose curve calibration, and 28 of 29 drug safety test wins."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="OpenADMET-PhysNet — Drug Safety AI &amp; 3D Physics Explorer" />
+    <meta name="twitter:title" content="OpenADMET-PhysNet — Drug Safety &amp; 3D Physics Explorer" />
     <meta
       name="twitter:description"
-      content="See how 143 hidden train leaks and missing weak blockers distort drug AI — and how OpenADMET-PhysNet fixes both across 29 drug safety benchmarks."
+      content="See how 143 hidden duplicates and missing weak blockers distort drug safety tests — and how OpenADMET-PhysNet fixes both across 29 lab safety tests."
     />
     <meta name="twitter:image" content="https://openadmet-physics.pages.dev/og-image.png" />
     <meta
       name="twitter:image:alt"
-      content="OpenADMET-PhysNet explorer showing 143 removed hidden duplicate drugs, Hill primary-screen calibration, and 28 of 29 drug safety benchmark wins."
+      content="OpenADMET-PhysNet explorer showing 143 removed hidden duplicate drugs, weak-blocker dose curve calibration, and 28 of 29 drug safety test wins."
     />
     <script type="application/ld+json">
       {
@@ -48,8 +48,8 @@
             "@type": "WebSite",
             "@id": "https://openadmet-physics.pages.dev/#website",
             "url": "https://openadmet-physics.pages.dev/",
-            "name": "OpenADMET-PhysNet — Drug Safety AI & 3D Physics Explorer",
-            "description": "Tautomer-aware curation, Hill primary-screen calibration, and multi-scale biophysical modeling across 29 drug safety endpoints.",
+            "name": "OpenADMET-PhysNet — Drug Safety & 3D Physics Explorer",
+            "description": "Duplicate-free drug safety benchmarks, dose-curve calibration for weak liver-enzyme blockers, and 3D physical modeling across 29 safety tests.",
             "inLanguage": "en",
             "author": {
               "@id": "https://orcid.org/0009-0003-9851-042X"
@@ -58,11 +58,11 @@
           {
             "@type": ["WebApplication", "SoftwareApplication"],
             "@id": "https://openadmet-physics.pages.dev/#app",
-            "name": "OpenADMET-PhysNet — Drug Safety AI & 3D Physics Explorer",
+            "name": "OpenADMET-PhysNet — Drug Safety & 3D Physics Explorer",
             "url": "https://openadmet-physics.pages.dev/",
             "applicationCategory": "ScientificApplication",
             "operatingSystem": "Any",
-            "description": "Interactive explorer for tautomer leak removal (143 train leaks across 7 TDC splits, 0 test edits), Hill CYP calibration (fold-local MAE 0.6655, CYP2D6 0.8192), and 3D biophysical drug safety benchmarks.",
+            "description": "Interactive explorer for hidden duplicate removal (143 training duplicates removed across 7 public datasets while leaving every official test set untouched), liver-enzyme dose calibration (cutting error by 32.6%), and 3D human protein docking across 29 safety tests.",
             "image": "https://openadmet-physics.pages.dev/og-image.png",
             "license": "https://opensource.org/licenses/MIT",
             "codeRepository": "https://github.com/ChimdinduDenalexOrakwue/openadmet-physics",
@@ -118,22 +118,15 @@
       <main style="max-width:760px;margin:2rem auto;padding:0 1.25rem;font-family:system-ui,sans-serif;line-height:1.6;color:#14181f">
         <h1>Spot unsafe drugs before lab tests</h1>
         <p>
-          Standard drug AI often fails in real labs. Hidden duplicate drugs sneak across study
-          splits, and weak enzyme blockers go missing from training sets. OpenADMET-PhysNet fixes
-          both flaws and adds 3D shape, quantum reactivity, and human protein docking across 29
+          OpenADMET-PhysNet removes 143 hidden duplicate drugs from training sets, restores missing weak liver-enzyme
+          blockers using dose curves (cutting prediction error by 32.6%), and adds 3D protein docking across 29 drug
           safety tests and 48,261 drugs.
         </p>
-        <ul>
-          <li>Leak audit: 143 train leaks removed across 7 TDC splits (67 shifted-H/charge disguises across 6 splits, 0 official test edits).</li>
-          <li>Hill calibration: fold-local Hill-refit CYP macro MAE reaches 0.6655 (CYP2D6 = 0.8192), cutting main test error by 32.6%.</li>
-          <li>29-endpoint benchmark: 28/29 wins vs. Morgan LightGBM and 28/29 wins vs. CheMeleon D-MPNN.</li>
-          <li>Unmodified 5-seed PyTDC: 10/10 wins vs. matched MapLight, plus clean hERG AUROC 0.871 ± 0.007 (p = 0.1875).</li>
-        </ul>
         <nav aria-label="Related resources">
           <a href="https://denalex-computational-science.pages.dev/">Research Hub</a> ·
-          <a href="https://doi.org/10.5281/zenodo.24733473">Zenodo Paper (Concept DOI)</a> ·
-          <a href="https://github.com/ChimdinduDenalexOrakwue/openadmet-physics">GitHub Repository</a> ·
-          <a href="https://pypi.org/project/openadmet-physics/">PyPI Package (openadmet-physics)</a>
+          <a href="https://doi.org/10.5281/zenodo.24733473">Paper</a> ·
+          <a href="https://github.com/ChimdinduDenalexOrakwue/openadmet-physics">GitHub</a> ·
+          <a href="https://pypi.org/project/openadmet-physics/">PyPI</a>
         </nav>
       </main>
     </div>
