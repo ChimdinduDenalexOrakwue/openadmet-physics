@@ -240,7 +240,10 @@ def audit_and_clean_split(
     post_exact_overlap = int(tr["can_smiles"].isin(test_can_set).sum())
     post_conn_overlap = int(tr["conn_smiles"].isin(test_conn_set).sum())
     post_ik14_overlap = int((tr["ik14_can"].isin(test_ik14_set) | tr["ik14_conn"].isin(test_ik14_set)).sum())
-    assert post_exact_overlap == 0 and post_conn_overlap == 0 and post_ik14_overlap == 0
+    if not (post_exact_overlap == 0 and post_conn_overlap == 0 and post_ik14_overlap == 0):
+        raise AssertionError(
+            f"Post-clean overlap remains: exact={post_exact_overlap}, conn={post_conn_overlap}, ik14={post_ik14_overlap}"
+        )
     post_scaf_overlap_mols = int(tr["scaffold"].isin(test_scaf_set).sum())
     tr_scaf_set = set(s for s in tr["scaffold"].dropna() if s)
     shared_scaffolds = len(tr_scaf_set & test_scaf_set)

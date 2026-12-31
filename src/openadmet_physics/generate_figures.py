@@ -3,7 +3,7 @@
   1. results/fig1_tdc_leaderboard_comparison.png — Official TDC ADMET Scaffold Splits
      (10 official endpoints): Morgan_LGBM vs MapLight_GBDT vs Published MapLight+GNN
      vs OpenADMET-PhysNet Full (with 5,000-bootstrap 95% error bars).
-  2. results/fig2_openadmet_blind_challenges.png — Official OpenADMET Prospective Blind
+  2. results/fig2_openadmet_blind_challenges.png — Official OpenADMET Retrospective (TEST-UNBLINDED)
      Challenges (CYP Inhibition 4-isoform MA-ST-RAE/Spearman/R2, CYP TDI MA-MCC/AUROC,
      PXR Induction MAE/Spearman, ExpansionRx ADME).
   3. results/fig3_mechanistic_physics_docking.png — First-principles biophysical signals

@@ -59,7 +59,11 @@ jobs:
           uv run --isolated --no-project --python 3.12 --with dist/*.whl python -c "
           import openadmet_physics
           from openadmet_physics import canonicalize_smiles, featurize_single_smiles, inchi_key14, mechanistic_flags
-          assert openadmet_physics.__version__ == '0.1.0'
+          import openadmet_physics.micro_pka_model
+          import openadmet_physics.multitask_gnn_features
+          import openadmet_physics.nested_cv_utils
+          import openadmet_physics.som_xtb_features
+          assert openadmet_physics.__version__ == '0.2.0'
           can, _ = canonicalize_smiles('COc1ccc(CCN2CCC(Nc3nc4ccccc4n3Cc3ccc(F)cc3)CC2)cc1')
           phys = featurize_single_smiles((can, True))
           assert phys['phys_est_basic_pka_max'] >= 8.0 and phys['p3d_ok'] == 1.0

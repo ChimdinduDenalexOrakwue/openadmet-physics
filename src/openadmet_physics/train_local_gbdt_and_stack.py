@@ -41,7 +41,8 @@ from .metrics_and_stats import (
 
 warnings.filterwarnings("ignore")
 
-ROOT = Path(__file__).resolve().parents[2]
+_THIS = Path(__file__).resolve()
+ROOT = _THIS.parents[2] if _THIS.parent.name == "openadmet_physics" else _THIS.parents[1]
 CUR = ROOT / "data" / "curated"
 FEAT = ROOT / "data" / "features"
 GPU_OUT = ROOT / "data" / "gpu_out"

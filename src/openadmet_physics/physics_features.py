@@ -20,7 +20,7 @@ import os
 import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -158,10 +158,8 @@ def _inductive_ewg_penalty(mol: Chem.Mol, atom_idx: int, ewg_set: set) -> float:
     return min(p, 5.5)
 
 
-def estimate_microspecies_pka(mol: Chem.Mol, logp: float) -> Dict[str, float]:
-    """Compute inductive-corrected strongest basic pKa, strongest acidic pKa,
-    Henderson-Hasselbalch microspecies fractions at pH 7.4, 6.5, 5.0, and LogD_7.4.
-    """
+def estimate_microspecies_pka_hammett_v2(mol: Chem.Mol, logp: float) -> Dict[str, float]:
+    """Legacy v2 rule-based Hammett/inductive heuristic micro-pKa estimator (retained for ablation & fallback)."""
     ewg_matches = mol.GetSubstructMatches(EWG_SMARTS) if EWG_SMARTS else ()
     ewg_set = {m[0] for m in ewg_matches}
 
@@ -260,6 +258,43 @@ def estimate_microspecies_pka(mol: Chem.Mol, logp: float) -> Dict[str, float]:
         "_strongest_basic_idx": float(strongest_basic_idx),
         "_strongest_acidic_idx": float(strongest_acidic_idx),
     }
+
+
+def _sanitize_v3_pka_dict(raw_res: Dict[str, Any]) -> Dict[str, float]:
+    """Convert MicroPKaPredictor output dict into strictly scalar float features."""
+    out: Dict[str, float] = {}
+    for k, v in raw_res.items():
+        if k in ("basic_site_pkas", "acidic_site_pkas"):
+            continue
+        if k == "raw_pka_base_pred":
+            out["phys_pka_raw_base"] = float(v)
+        elif k == "raw_pka_acid_pred":
+            out["phys_pka_raw_acid"] = float(v)
+        elif isinstance(v, (int, float, np.floating, np.integer)):
+            out[k] = float(v)
+    return out
+
+
+def estimate_microspecies_pka(
+    mol: Chem.Mol,
+    logp: float,
+    pka_mode: str = "v3",
+    use_gnn: bool = False,
+) -> Dict[str, float]:
+    """Compute strongest basic/acidic micro-pKa, Henderson-Hasselbalch microspecies (pH 7.4/6.5/5.0),
+    and pH-dependent LogD using the trained zero-leakage v3 Micro-pKa ensemble (falling back cleanly
+    to legacy Hammett v2 if `pka_mode=='hammett_v2'` or trained model artifacts are absent).
+    """
+    if pka_mode == "v3":
+        try:
+            from .micro_pka_model import get_micro_pka_predictor
+
+            pred = get_micro_pka_predictor(enable_gnn=use_gnn)
+            if pred is not None:
+                return _sanitize_v3_pka_dict(pred.predict_mol(mol, use_gnn=use_gnn))
+        except Exception:
+            pass
+    return estimate_microspecies_pka_hammett_v2(mol, logp)
 
 
 def compute_heme_coordination_features(mol: Chem.Mol, gasteiger_q: np.ndarray) -> Dict[str, float]:
@@ -503,9 +538,20 @@ def compute_3d_pharmacophore_and_shape(
     return out
 
 
-def featurize_single_smiles(args: Tuple[str, bool]) -> Dict[str, float]:
-    """Compute complete mechanistic physics + 3D + Gasteiger descriptor vector for one SMILES."""
-    smi, do_3d = args
+def featurize_single_smiles(args: Tuple[Any, ...]) -> Dict[str, float]:
+    """Compute complete mechanistic physics + 3D + Gasteiger descriptor vector for one SMILES.
+
+    Accepts backward-compatible 2-tuple `(smi, do_3d)`, 3-tuple `(smi, do_3d, pka_mode)`,
+    or 4-tuple `(smi, do_3d, pka_mode, precomputed_pka_dict)`.
+    """
+    if len(args) == 2:
+        smi, do_3d = args
+        pka_mode, pre_pka = "v3", None
+    elif len(args) == 3:
+        smi, do_3d, pka_mode = args
+        pre_pka = None
+    else:
+        smi, do_3d, pka_mode, pre_pka = args
     mol = Chem.MolFromSmiles(smi)
     if mol is None:
         return {"_valid": 0.0}
@@ -532,9 +578,12 @@ def featurize_single_smiles(args: Tuple[str, bool]) -> Dict[str, float]:
     hba = int(Lipinski.NumHAcceptors(mol))
 
     # 1. Microspecies & pKa physics
-    pka_d = estimate_microspecies_pka(mol, logp)
-    basic_idx = int(pka_d.pop("_strongest_basic_idx"))
-    acidic_idx = int(pka_d.pop("_strongest_acidic_idx"))
+    if pre_pka is not None:
+        pka_d = dict(pre_pka)
+    else:
+        pka_d = estimate_microspecies_pka(mol, logp, pka_mode=pka_mode, use_gnn=False)
+    basic_idx = int(pka_d.pop("_strongest_basic_idx", -1))
+    acidic_idx = int(pka_d.pop("_strongest_acidic_idx", -1))
 
     # 2. Heme-Fe Type-II coordination physics
     heme_d = compute_heme_coordination_features(mol, gq)
@@ -591,11 +640,38 @@ def featurize_single_smiles(args: Tuple[str, bool]) -> Dict[str, float]:
     return res
 
 
-def compute_physics_dataframe(smiles_list: List[str], do_3d: bool = True, n_workers: int = 4) -> pd.DataFrame:
-    """Compute physics + 3D features in parallel (capped at n_workers <= 4)."""
-    n_workers = min(max(1, n_workers), 4)
-    tasks = [(s, do_3d) for s in smiles_list]
-    if n_workers == 1 or len(tasks) < 64:
+def compute_physics_dataframe(
+    smiles_list: List[str],
+    do_3d: bool = True,
+    n_workers: int = 2,
+    pka_mode: str = "v3",
+    use_gnn: bool = False,
+) -> pd.DataFrame:
+    """Compute physics + optional 3D features (capped at n_workers <= 2).
+
+    When `pka_mode=='v3'`, runs batched MicroPKaPredictor inference once in the main process
+    (supporting isolated MPS D-MPNN inference when `use_gnn=True`) before computing 2D/3D descriptors.
+    """
+    n_workers = min(max(1, n_workers), 2)
+    pre_pka_list: Optional[List[Optional[Dict[str, float]]]] = None
+    if pka_mode == "v3":
+        try:
+            from .micro_pka_model import get_micro_pka_predictor
+
+            pred = get_micro_pka_predictor(enable_gnn=use_gnn)
+            if pred is not None:
+                mols = [Chem.MolFromSmiles(s) for s in smiles_list]
+                raw_preds = pred.predict_mols_batch(mols, use_gnn=use_gnn)
+                pre_pka_list = [_sanitize_v3_pka_dict(r) if r else None for r in raw_preds]
+        except Exception:
+            pre_pka_list = None
+
+    if pre_pka_list is not None:
+        tasks = [(s, do_3d, "precomputed", p) for s, p in zip(smiles_list, pre_pka_list)]
+    else:
+        tasks = [(s, do_3d, pka_mode, None) for s in smiles_list]
+
+    if n_workers == 1 or len(tasks) < 64 or (not do_3d):
         rows = [featurize_single_smiles(t) for t in tasks]
     else:
         with ProcessPoolExecutor(max_workers=n_workers) as ex:
@@ -606,16 +682,16 @@ def compute_physics_dataframe(smiles_list: List[str], do_3d: bool = True, n_work
 
 
 def main():
-    os.environ["OMP_NUM_THREADS"] = "4"
+    os.environ["OMP_NUM_THREADS"] = "2"
     root = Path(__file__).resolve().parents[2]
     reg = pd.read_parquet(root / "data" / "curated" / "master_molecules.parquet")
     out_p = root / "data" / "features" / "master_physics_3d.parquet"
     out_p.parent.mkdir(parents=True, exist_ok=True)
 
     t0 = time.time()
-    print(f"[PHYSICS] Computing pKa + CYP Heme + SOM/TDI + 3D ETKDGv3 features for {len(reg)} unique molecules (4 workers)...")
+    print(f"[PHYSICS] Computing v3 Micro-pKa + CYP Heme + SOM/TDI + 3D ETKDGv3 features for {len(reg)} unique molecules (2 workers)...")
     smiles = reg["can_smiles"].tolist()
-    df = compute_physics_dataframe(smiles, do_3d=True, n_workers=4)
+    df = compute_physics_dataframe(smiles, do_3d=True, n_workers=2, pka_mode="v3", use_gnn=False)
     df.insert(0, "mol_id", reg["mol_id"].values)
     df.to_parquet(out_p, index=False)
     ok_rate = float(df["p3d_ok"].mean())

@@ -5,8 +5,8 @@
 [![PyPI](https://img.shields.io/pypi/v/openadmet-physics.svg)](https://pypi.org/project/openadmet-physics/)
 [![CI](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/actions/workflows/ci.yml/badge.svg)](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/actions/workflows/ci.yml)
 [![Python 3.11–3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-1B365D)](#quickstart--exact-replay)
-[![Clean Splits](https://img.shields.io/badge/splits-tautomer--clean%20(17%2F17)-007A5E)](#headline-results)
-[![License: MIT](https://img.shields.io/badge/license-MIT-47505E)](LICENSE)
+[![Clean Splits](https://img.shields.io/badge/splits-tautomer--clean%20%2817%2F17%29-007A5E)](#headline-results)
+[![License: MIT](https://img.shields.io/badge/license-MIT-47505E)](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/blob/main/LICENSE)
 
 > **Interactive Web Explorer:** [openadmet-physics.pages.dev](https://openadmet-physics.pages.dev) — inspect the 3-stage tautomer leak audit, test the live Hill CYP curve, and browse all 29 curated tests and all 22 official 5-seed PyTDC tasks in your browser.
 
@@ -16,9 +16,9 @@ In Hwang et al. (*JAMA Internal Medicine*, 2016), **57%** of late-stage drug fai
 
 **OpenADMET-PhysNet** predicts these drug risks before wet-lab tests. It blends 2D and 3D chemistry, quantum math, 3D protein docking, and neural models. All results span **17 public suites, 29 curated tests, 22 official 5-seed PyTDC tasks, and 48,261 unique molecules**.
 
-![Tautomer-Aware Split Audit & Hill CYP Calibration](docs/figures/tautomer_leakage_audit.svg)
+![Tautomer-Aware Split Audit & Hill CYP Calibration](https://raw.githubusercontent.com/ChimdinduDenalexOrakwue/openadmet-physics/main/docs/figures/tautomer_leakage_audit.svg)
 
-![29-Endpoint Paired-Bootstrap Win Matrix & ADMET Results](docs/figures/admet_win_matrix.svg)
+![29-Endpoint Paired-Bootstrap Win Matrix & ADMET Results](https://raw.githubusercontent.com/ChimdinduDenalexOrakwue/openadmet-physics/main/docs/figures/admet_win_matrix.svg)
 
 ---
 
@@ -43,10 +43,10 @@ We fixed both flaws first, then joined 3D physics with modern AI.
 
 ## Headline Results
 
-CI live-checks every score below directly from raw predictions in [`results/preds/`](results/preds/) against [`results/benchmark_summary.json`](results/benchmark_summary.json). All error bars use **5,000 bootstrap draws**.
+CI live-checks every score below directly from raw predictions in [`results/preds/`](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/tree/main/results/preds) against [`results/benchmark_summary.json`](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/blob/main/results/benchmark_summary.json). All error bars use **5,000 bootstrap draws**.
 
 - **Wins across 29 curated tests:** Beats **Morgan ECFP4 + LightGBM** on **28/29** tests (`24/29` at `p < 0.05`; `18/29` Holm-116), fine-tuned **CheMeleon D-MPNN** on **28/29**, our re-implemented **MapLight-style GBDT** on **27/29**, and **Multi-FM Pure MLP** on **23/29**.
-- **Official 5-seed PyTDC `admet_group` (re-implemented vs. published baselines):** Kept strictly separate from our tautomer-clean CV runs, `OpenADMET-PhysNet` beats our re-implemented 5-seed **MapLight-style GBDT** on **`22/22`** official PyTDC tasks ([`results/tdc_22/tdc_22_official_5seed_summary.csv`](results/tdc_22/tdc_22_official_5seed_summary.csv)). Against published Notwell & Wood baselines, `PhysNet Full` trails published **`MapLight`** on **`6/21`** tasks (including `3/9` core preprint tasks: `hERG`, `CYP2D6_Sub`, `CL_Micro_AZ`) and trails published **`MapLight+GNN`** on **`14/22`** tasks.
+- **Official 5-seed PyTDC `admet_group` (re-implemented vs. published baselines):** Kept strictly separate from our tautomer-clean CV runs, `OpenADMET-PhysNet` beats our re-implemented 5-seed **MapLight-style GBDT** on **`22/22`** official PyTDC tasks ([`results/tdc_22/tdc_22_official_5seed_summary.csv`](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/blob/main/results/tdc_22/tdc_22_official_5seed_summary.csv)). Against published Notwell & Wood baselines, `PhysNet Full` trails published **`MapLight`** on **`6/21`** tasks (including `3/9` core preprint tasks: `hERG`, `CYP2D6_Sub`, `CL_Micro_AZ`) and trails published **`MapLight+GNN`** on **`14/22`** tasks.
 - **Zero-training 3D docking signal:** With zero ML training, 3D Vina docking into human **hERG (`7CN1`)** hits **AUROC `0.6542`** (`p = 7.01 × 10⁻³`) on test (`n = 132`) and **`0.6678`** (`p = 9.93 × 10⁻¹²`) pooled (`n = 635`).
 
 ### 1A. Clean 5-Fold CV on Tautomer-Clean TDC Splits (13 Suites)
@@ -161,4 +161,4 @@ print(f"pKa={phys['phys_est_basic_pka_max']:.1f}  LogD7.4={phys['phys_est_logd_p
 | **[ThermoAb](https://github.com/ChimdinduDenalexOrakwue/thermoab)** | [thermoab.dev](https://thermoab.dev) | [`10.5281/zenodo.24727880`](https://doi.org/10.5281/zenodo.24727880) | Signed 3D axial electrostatics for antibody developability |
 | **[ThermoRNA](https://github.com/ChimdinduDenalexOrakwue/thermorna)** | [thermorna.com](https://thermorna.com) | [`10.5281/zenodo.24733469`](https://doi.org/10.5281/zenodo.24733469) | Pure-Rust RNA partition function & mRNA codon design |
 
-**Author:** Chimdindu Denalex Orakwue ([ORCID: 0009-0003-9851-042X](https://orcid.org/0009-0003-9851-042X)) · **License:** [MIT License](LICENSE).
+**Author:** Chimdindu Denalex Orakwue ([ORCID: 0009-0003-9851-042X](https://orcid.org/0009-0003-9851-042X)) · **License:** [MIT License](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/blob/main/LICENSE).
