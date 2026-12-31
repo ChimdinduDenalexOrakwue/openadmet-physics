@@ -284,7 +284,16 @@ export function BenchmarkExplorerSection() {
                       </th>
                       <th className="num hide-mobile-col">Drugs</th>
                       <th className="num hide-mobile-col">Morgan</th>
-                      <th className="num">MapLight</th>
+                      <th className="num">
+                        <span className="plate-title-with-tip">
+                          <span>MapLight-style</span>
+                          <InfoTooltip
+                            align="right"
+                            ariaLabel="About the re-implemented MapLight-style baseline"
+                            content="MapLight-style GBDT (re-implemented) trained on these clean splits. Published Notwell & Wood MapLight scores appear under 10 Public checks."
+                          />
+                        </span>
+                      </th>
                       <th className="num hide-tablet-col">Neural Net</th>
                       <th className="num hide-tablet-col">CheMeleon</th>
                       <th className="num">PhysNet</th>
@@ -433,7 +442,16 @@ export function BenchmarkExplorerSection() {
                       <th>Public task</th>
                       <th className="num">PhysNet</th>
                       <th className="num hide-mobile-col">Exact (4 dec)</th>
-                      <th className="num">MapLight</th>
+                      <th className="num">
+                        <span className="plate-title-with-tip">
+                          <span>MapLight-style</span>
+                          <InfoTooltip
+                            align="right"
+                            ariaLabel="Re-implemented MapLight-style GBDT versus published Notwell and Wood MapLight"
+                            content="MapLight-style GBDT (re-implemented) across the same 5 seeds. PhysNet beats this internal baseline on 10/10 tasks, while trailing published Notwell & Wood MapLight on 3 of 9 published tasks (hERG, CYP2D6 substrate, Clearance_Microsome_AZ)."
+                          />
+                        </span>
+                      </th>
                       <th className="num hide-tablet-col">Physics only</th>
                       <th className="hide-mobile-col">Published leaders</th>
                     </tr>
@@ -454,7 +472,7 @@ export function BenchmarkExplorerSection() {
                                   <InfoTooltip
                                     align="left"
                                     ariaLabel="Published comparison note for liver microsome clearance"
-                                    content={`PhysNet (${task.evalFull[0].toFixed(3)} ± ${task.evalFull[1].toFixed(3)}) beats our matched five-seed MapLight baseline (${task.evalMaplight[0].toFixed(3)} ± ${task.evalMaplight[1].toFixed(3)}), though it trails a published graph neural network (0.630).`}
+                                    content={`PhysNet (${task.evalFull[0].toFixed(3)} ± ${task.evalFull[1].toFixed(3)}) beats our re-implemented MapLight-style GBDT (${task.evalMaplight[0].toFixed(3)} ± ${task.evalMaplight[1].toFixed(3)}). It trails published Notwell & Wood MapLight (0.626) and MapLight+GNN (0.630).`}
                                   />
                                 )}
                               </span>
@@ -618,14 +636,6 @@ export function BenchmarkExplorerSection() {
                       Physical forces like fat-water balance, acidity, and pocket fit follow the same chemistry even on brand-new molecules not seen during training.
                     </p>
                   </div>
-                  <div className="neg-item" style={{ background: 'var(--color-pine-tint)', borderColor: 'var(--color-pine-border)' }}>
-                    <div className="neg-item-head" style={{ color: 'var(--color-pine)' }}>
-                      <strong>3D mirror-image handedness separates stereoisomers</strong>
-                    </div>
-                    <p>
-                      Distance-only 3D shapes treat left- and right-handed mirror drugs identically (100% overlap across 393 stereoisomer pairs). Adding parity-odd 3D chiral scores separates 82.7% of mirror pairs and cuts held-out mouse liver-clearance (MLM CLint) error by 2.28% (0.921 → 0.900 MAE across 284 pairs).
-                    </p>
-                  </div>
                 </div>
               </div>
 
@@ -651,14 +661,6 @@ export function BenchmarkExplorerSection() {
                     <p className="mono">
                       Bases error {phys.negativeResults.siriusT3Pka.basesMae.toFixed(2)} ({phys.negativeResults.siriusT3Pka.nBases} drugs) · Acids{' '}
                       {phys.negativeResults.siriusT3Pka.acidsMae.toFixed(2)} ({phys.negativeResults.siriusT3Pka.nAcids} drugs)
-                    </p>
-                  </div>
-                  <div className="neg-item">
-                    <div className="neg-item-head">
-                      <strong>Uncertainty blending on fat-water balance (LogD)</strong>
-                    </div>
-                    <p className="mono">
-                      Inverse-variance blending adds +0.07% on held-out LogD — modest because 3D lipophilicity features already saturate well.
                     </p>
                   </div>
                 </div>

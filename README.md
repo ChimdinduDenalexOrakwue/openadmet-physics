@@ -14,7 +14,7 @@
 
 In Hwang et al. (*JAMA Internal Medicine*, 2016), **57%** of late-stage drug failures stem from weak efficacy and **17%** stem from safety issues. Early ADMET screening flags toxic or poorly absorbed drugs before costly human trials. A drug can block liver enzymes (**CYP450**), clog a heart channel (**hERG**), harm the liver (**DILI**), turn on drug-clearing genes (**PXR**), or leave blood too fast.
 
-**OpenADMET-PhysNet** predicts these drug risks before wet-lab tests. It blends 2D and 3D chemistry, 3D chiral handedness, quantum math, 3D protein docking, and neural models. All results span **17 public suites, 29 curated tests, 22 official 5-seed PyTDC tasks, and 48,261 unique molecules**.
+**OpenADMET-PhysNet** predicts these drug risks before wet-lab tests. It blends 2D and 3D chemistry, quantum math, 3D protein docking, and neural models. All results span **17 public suites, 29 curated tests, 22 official 5-seed PyTDC tasks, and 48,261 unique molecules**.
 
 ![Tautomer-Aware Split Audit & Hill CYP Calibration](docs/figures/tautomer_leakage_audit.svg)
 
@@ -37,7 +37,7 @@ We fixed both flaws first, then joined 3D physics with modern AI.
 
 - **Disguise-proof splits (17/17 suites):** We remove all exact text, graph, and 14-character `InChIKey` tautomer overlaps from training sets while leaving every official test set `100%` untouched.
 - **Physical Hill-curve calibration (`-32.6%` error on CYP):** Using only the companion `49.5 µM` training screen (`4,376` drugs, zero test overlap), a 3-parameter **Hill binding curve** restores safe drugs to training. Test error (`Macro MAE`) drops from `0.9890` to **`0.6661`** (`-32.6%`), and `Macro R²` jumps from `0.1206` to **`0.5646`**.
-- **Five-pillar physics, 3D chirality, and uncertainty fusion:** We compute **144** 2D and 3D physical features on all **48,261** drugs (`99.49%` 3D success), **28** quantum features from **GFN2-xTB v6.8.0** (`4,233` drugs), and **7,505** 3D docking runs with **AutoDock Vina v1.2.7** across six human proteins (`7CN1`, `4D6Z`, `4WNU`, `1R9O`, `2HI4`, `1M13`). We also add **RDKit 3D chiral pseudoscalars** (to separate mirror-image stereoisomers) and **Bayesian inverse-variance OOD fusion** ($w \propto \sigma^{-2}$).
+- **Five-pillar physics and 3D docking:** We compute **144** 2D and 3D physical features on all **48,261** drugs (`99.49%` 3D success), **28** quantum features from **GFN2-xTB v6.8.0** (`4,233` drugs), and **7,505** 3D docking runs with **AutoDock Vina v1.2.7** across six human proteins (`7CN1`, `4D6Z`, `4WNU`, `1R9O`, `2HI4`, `1M13`).
 
 ---
 
@@ -45,15 +45,13 @@ We fixed both flaws first, then joined 3D physics with modern AI.
 
 CI live-checks every score below directly from raw predictions in [`results/preds/`](results/preds/) against [`results/benchmark_summary.json`](results/benchmark_summary.json). All error bars use **5,000 bootstrap draws**.
 
-- **Wins across 29 curated tests:** Beats **Morgan ECFP4 + LightGBM** on **28/29** tests (`24/29` at `p < 0.05`; `18/29` Holm-116), fine-tuned **CheMeleon D-MPNN** on **28/29**, **MapLight GBDT** on **27/29**, and **Multi-FM Pure MLP** on **23/29**.
-- **Official 5-seed PyTDC `admet_group` (All 22 of 22 tasks):** Kept strictly separate from our tautomer-clean CV runs, `OpenADMET-PhysNet` beats matched 5-seed **MapLight GBDT** on **`22/22`** official PyTDC tasks ([`results/tdc_22/tdc_22_official_5seed_summary.csv`](results/tdc_22/tdc_22_official_5seed_summary.csv)). On `Clearance_Microsome_AZ` (`0.623 ± 0.013`), we sit below live leader `MapLight+GNN` (`0.630`) and claim no lead there.
-- **RDKit 3D Chiral Pseudoscalars (Mirror-Image Drug Handedness):** Standard 2D/3D distance graphs assign `0.0` separation to `100%` of `393` audited OpenADMET stereoisomer pairs. Adding parity-odd 3D chiral pseudoscalars separates **`82.7%`** of those pairs and cuts **OpenADMET MLM CLint** held-out MAE by **`+2.28%`** (`0.9210 → 0.8999`, Spearman `0.7491 → 0.7559`), plus `+1.36%` on `LogD` and `+0.42%` on `KSOL`.
-- **Bayesian Inverse-Variance OOD Fusion ($w \propto \sigma^{-2}$):** On `OpenADMET LogD` scaffold OOD, uncertainty-weighted fusion improves slightly over fixed blending (**`+0.07%`**, `0.8594 → 0.8588`, reversion shift `+0.1644`), matching a 5-benchmark scientific transfer suite averaging **`+15.72%`** OOD RMSE reduction.
+- **Wins across 29 curated tests:** Beats **Morgan ECFP4 + LightGBM** on **28/29** tests (`24/29` at `p < 0.05`; `18/29` Holm-116), fine-tuned **CheMeleon D-MPNN** on **28/29**, our re-implemented **MapLight-style GBDT** on **27/29**, and **Multi-FM Pure MLP** on **23/29**.
+- **Official 5-seed PyTDC `admet_group` (re-implemented vs. published baselines):** Kept strictly separate from our tautomer-clean CV runs, `OpenADMET-PhysNet` beats our re-implemented 5-seed **MapLight-style GBDT** on **`22/22`** official PyTDC tasks ([`results/tdc_22/tdc_22_official_5seed_summary.csv`](results/tdc_22/tdc_22_official_5seed_summary.csv)). Against published Notwell & Wood baselines, `PhysNet Full` trails published **`MapLight`** on **`6/21`** tasks (including `3/9` core preprint tasks: `hERG`, `CYP2D6_Sub`, `CL_Micro_AZ`) and trails published **`MapLight+GNN`** on **`14/22`** tasks.
 - **Zero-training 3D docking signal:** With zero ML training, 3D Vina docking into human **hERG (`7CN1`)** hits **AUROC `0.6542`** (`p = 7.01 × 10⁻³`) on test (`n = 132`) and **`0.6678`** (`p = 9.93 × 10⁻¹²`) pooled (`n = 635`).
 
 ### 1A. Clean 5-Fold CV on Tautomer-Clean TDC Splits (13 Suites)
 
-| TDC Endpoint (Metric) | Morgan LGBM | MapLight GBDT | FM Pure MLP | CheMeleon Pure | Physics Only | **PhysNet Full `[95% Boot CI]`** | `p` vs. Morgan / MapLight |
+| TDC Endpoint (Metric) | Morgan LGBM | MapLight-style (re-impl.) | FM Pure MLP | CheMeleon Pure | Physics Only | **PhysNet Full `[95% Boot CI]`** | `p` vs. Morgan / Re-impl. |
 |---|---:|---:|---:|---:|---:|:---:|:---:|
 | `CYP2C9_Veith` (AUPRC) | 0.7542 | 0.7914 | 0.7880 | 0.7987 | 0.7786 | **0.8054** `[0.7724, 0.8358]` | **0.0004** / **0.0096** |
 | `CYP2D6_Veith` (AUPRC) | 0.6427 | 0.7271 | 0.7071 | 0.7206 | 0.7097 | **0.7469** `[0.7053, 0.7859]` | **0.0004** / **0.0024** |
@@ -75,7 +73,7 @@ CI live-checks every score below directly from raw predictions in [`results/pred
 
 All `*_5seed_preds.npz` archives and `SHA256SUMS.txt` live in Release **[`v0.1.0-tdc-5seed`](https://github.com/ChimdinduDenalexOrakwue/openadmet-physics/releases/tag/v0.1.0-tdc-5seed)** and replay to `max|Δ| = 0.0` with `admet_group.evaluate_many()`.
 
-| Official PyTDC Task (Metric) | **PhysNet Full (`evaluate_many`)** | Exact 4-Dec | Matched 5-Seed `MapLight` | Matched 5-Seed `Phys.-Only` | Published TDC Refs. |
+| Official PyTDC Task (Metric) | **PhysNet Full (`evaluate_many`)** | Exact 4-Dec | Re-impl. 5-Seed `MapLight-style` | Matched 5-Seed `Phys.-Only` | Published TDC Refs. |
 |---| :---: | :---: | :---: | :---: | :--- |
 | `CYP3A4_Substrate_CarbonMangels` (AUROC) | `0.669 ± 0.014` | `0.6689 ± 0.0136` | `0.637 ± 0.023` | **`0.687 ± 0.008`** | CFA `0.667`, MiniMol `0.663` |
 | `Clearance_Hepatocyte_AZ` (`ρ`) | `0.517 ± 0.011` | `0.5170 ± 0.0114` | `0.464 ± 0.013` | **`0.527 ± 0.013`** | CFA `0.536`, ML+GNN `0.498` |
@@ -92,7 +90,7 @@ All `*_5seed_preds.npz` archives and `SHA256SUMS.txt` live in Release **[`v0.1.0
 
 These runs load public `TEST-UNBLINDED` releases and are labeled **retrospective checks on originally blinded challenge sets**.
 
-| Challenge / Endpoint (Metric) | `n_test` | Morgan LGBM | MapLight GBDT | FM Pure MLP | CheMeleon Pure | **PhysNet Full** | Secondary Test Metrics | `p` vs. MapLight |
+| Challenge / Endpoint (Metric) | `n_test` | Morgan LGBM | MapLight-style (re-impl.) | FM Pure MLP | CheMeleon Pure | **PhysNet Full** | Secondary Test Metrics | `p` vs. Re-impl. |
 |---|---:|---:|---:|---:|---:|:---:|:---:|:---:|
 | **CYP Direct Inhibition (4-Isoform Macro, MAE ↓)** | **750** | 0.8197 | 0.7147 | 0.6865 | 0.7268 | **0.6661** | **MA-ST-RAE 0.5665, `ρ` 0.7417, `R²` 0.5646** | **4/4 `p ≤ 0.0016`** |
 | **CYP TDI (2-Isoform Macro, MCC ↑, Putative-Neg. Aug.)** | **750** | 0.2895 | 0.3043 | 0.2877 | 0.2793 | **0.3263** | **AUROC 0.7726, AUPRC 0.4468, F1 0.4537** | `2D6`: .384 / `3A4`: .828 |
@@ -140,7 +138,8 @@ print(f"pKa={phys['phys_est_basic_pka_max']:.1f}  LogD7.4={phys['phys_est_logd_p
 <details>
 <summary><strong>1. Strictly Fold-Local Sensitivity &amp; Honest Limits</strong></summary>
 
-- **Fold-local sensitivity (all 29 endpoints):** Refitting preprocessing, Hill curves, `TruncatedSVD`, and feature gating strictly inside each training fold improves `CYP_Inhibition` MAE slightly (`0.6661 → 0.6655`) and keeps headline win counts intact (`28/28/27/23`).
+- **Re-implemented vs. published `MapLight`:** Our internal `MapLight-style GBDT` is weaker than the published Notwell & Wood `MapLight` and `MapLight+GNN` checkpoints. Against published TDC numbers, `PhysNet Full` trails published `MapLight` on `6/21` tasks and `MapLight+GNN` on `14/22` tasks.
+- **Fold-local sensitivity & catalog SVD:** The main pipeline fits catalog SVD (`foundation_svd.parquet`) across unlabeled features and reuses small validation folds in tuning. Refitting preprocessing, Hill curves, `TruncatedSVD`, and feature gating strictly inside each training fold improves `CYP_Inhibition` MAE slightly (`0.6661 → 0.6655`) and keeps headline win counts intact (`28/28/27/23`).
 - **Global quantum features flip on `CYP3A4_TDI`:** Structural alerts rise in positives (`AUROC 0.5556`), while three global `GFN2-xTB` terms shift backward (`0.44–0.45`). Local site-of-metabolism quantum features (`results/som_v3/`) help address this gap.
 - **Rule-based `pKa` on hard rings:** Our fast Hammett rule loses accuracy on electron-poor rings (`MAE 3.00–3.42`).
 - **Rigid docking pockets:** AutoDock Vina holds protein pockets rigid and misses loop shifts or covalent iron bonds.

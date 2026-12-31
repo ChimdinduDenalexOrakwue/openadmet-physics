@@ -191,8 +191,8 @@ export function QuickstartAndFooter() {
                   <div className="glossary-def">
                     Real drug discovery tests brand-new chemical families, so we also resampled entire molecular core
                     groups 5,000 times. OpenADMET-PhysNet keeps 15, 10, 8, and 7 statistically strict wins (corrected
-                    across all 116 comparisons) against Morgan trees, CheMeleon graph nets, MapLight trees, and the
-                    neural network, plus 15 of 16 wins across clustered drug series.
+                    across all 116 comparisons) against Morgan trees, CheMeleon graph nets, re-implemented MapLight-style
+                    GBDT trees, and the neural network, plus 15 of 16 wins across clustered drug series.
                   </div>
                 </div>
                 <div>
@@ -219,11 +219,12 @@ export function QuickstartAndFooter() {
             <div className="drawer-body">
               <div className="details-grid">
                 <div>
-                  <div className="glossary-term">One Public Clearance Benchmark</div>
+                  <div className="glossary-term">Published MapLight &amp; Clearance Comparisons</div>
                   <div className="glossary-def">
-                    On the standard five-seed liver microsome clearance benchmark (Clearance_Microsome_AZ), PhysNet
-                    (0.623 ± 0.013) beats our matched tree baseline (0.613 ± 0.014) but trails a published graph neural
-                    network (0.630).
+                    Our internal tree baseline is a re-implemented MapLight-style GBDT trained on identical splits.
+                    PhysNet beats it on all 10 five-seed public tasks. Against published Notwell &amp; Wood MapLight
+                    scores, PhysNet trails on 3 of 9 published tasks: hERG (0.863 vs. 0.871), CYP2D6 substrate (0.712
+                    vs. 0.713), and Clearance_Microsome_AZ (0.623 vs. 0.626; MapLight+GNN reaches 0.630).
                   </div>
                 </div>
                 <div>

@@ -352,6 +352,11 @@ const forbidden = [
   { re: /\bsafe drugs\b/i, label: 'inaccurate assay-floor label ("safe drugs")' },
   { re: /\bsafe-drug\b/i, label: 'inaccurate assay-floor label ("safe-drug")' },
   { re: /Risky Zone/i, label: 'inaccurate assay-floor label ("Risky Zone")' },
+  { re: /2\.28%/, label: 'retracted 3D chiral MLM claim (2.28%)' },
+  { re: /82\.7%/, label: 'retracted 3D chiral separation claim (82.7%)' },
+  { re: /393 stereoisomer/i, label: 'retracted 393 stereoisomer chiral claim' },
+  { re: /\+0\.07%/, label: 'retracted Bayesian LogD (+0.07%) claim' },
+  { re: /Inverse-variance blending/i, label: 'retracted Bayesian inverse-variance blending claim' },
 ];
 
 for (const file of srcFiles) {
